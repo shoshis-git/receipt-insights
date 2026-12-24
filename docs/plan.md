@@ -89,7 +89,7 @@ def test_item_values_are_required():
 
 המשתמש מסמן ידנית את האזורים להשחרה. זיהוי אוטומטי עלול לפספס פרט אישי.
 
-- [ ] לכתוב בדיקות שנכשלות:
+- [x] לכתוב בדיקות שנכשלות:
 
 ```python
 def test_redacted_pixels_are_black_and_metadata_removed(tmp_path):
@@ -108,8 +108,8 @@ def test_rotated_phone_photo_is_upright(tmp_path):
     assert out.height > out.width
 ```
 
-- [ ] לממש: יישור לפי EXIF, חיתוך לגבולות הקבלה כשהם מזוהים, ושיפור ניגודיות. אם הגבולות לא זוהו, התמונה נשארת שלמה.
-- [ ] להריץ `pytest tests/test_images.py`, ולבצע את ה-commits שבטבלה.
+- [x] לממש: יישור לפי EXIF, חיתוך לגבולות הקבלה כשהם מזוהים, ושיפור ניגודיות. אם הגבולות לא זוהו, התמונה נשארת שלמה.
+- [x] להריץ `pytest tests/test_images.py`, ולבצע את ה-commits שבטבלה.
 
 ## משימה 3: בדיקה עצמית
 
