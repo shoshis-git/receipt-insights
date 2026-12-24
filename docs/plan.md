@@ -89,7 +89,7 @@ def test_item_values_are_required():
 
 המשתמש מסמן ידנית את האזורים להשחרה. זיהוי אוטומטי עלול לפספס פרט אישי.
 
-- [ ] לכתוב בדיקות שנכשלות:
+- [x] לכתוב בדיקות שנכשלות:
 
 ```python
 def test_redacted_pixels_are_black_and_metadata_removed(tmp_path):
@@ -108,8 +108,8 @@ def test_rotated_phone_photo_is_upright(tmp_path):
     assert out.height > out.width
 ```
 
-- [ ] לממש: יישור לפי EXIF, חיתוך לגבולות הקבלה כשהם מזוהים, ושיפור ניגודיות. אם הגבולות לא זוהו, התמונה נשארת שלמה.
-- [ ] להריץ `pytest tests/test_images.py`, ולבצע את ה-commits שבטבלה.
+- [x] לממש: יישור לפי EXIF, חיתוך לגבולות הקבלה כשהם מזוהים, ושיפור ניגודיות. אם הגבולות לא זוהו, התמונה נשארת שלמה.
+- [x] להריץ `pytest tests/test_images.py`, ולבצע את ה-commits שבטבלה.
 
 ## משימה 3: בדיקה עצמית
 
@@ -242,11 +242,25 @@ def test_flagged_receipt_excluded_until_approved(store, receipt):
 def test_invented_number_falls_back_to_template(insight_30):
     assert phrase(insight_30, llm=lambda _: "עלייה של 45%") == insight_30.text
 
-def test_unpriced_item_is_excluded_from_insights(receipts_with_unpriced_item):
-    assert all(x.kind != "price_increase" for x in insights(receipts_with_unpriced_item))
+def test_unpriced_item_does_not_change_insights(receipts_with_all_kinds):
+    expected = insights(receipts_with_all_kinds)
+    assert {x.kind for x in expected} == {
+        "monthly_change", "price_increase", "store_comparison", "outlier"}
+    with_unpriced = [
+        r.model_copy(update={"items": r.items + [
+            r.items[0].model_copy(update={"total_agorot": None})]})
+        for r in receipts_with_all_kinds]
+    assert insights(with_unpriced) == expected
+
+def test_item_without_qty_is_excluded_from_price_insights(receipts_with_all_kinds):
+    without_qty = [
+        r.model_copy(update={"items": [
+            i.model_copy(update={"qty": None}) for i in r.items]})
+        for r in receipts_with_all_kinds]
+    assert {x.kind for x in insights(without_qty)} == {"monthly_change", "outlier"}
 ```
 
-- [ ] לממש ארבעה סוגים: `monthly_change`, `price_increase` לאותו מוצר באותה חנות, `store_comparison`, ו-`outlier`. קבלה חריגה היא מעל פי 2 מהחציון של החנות, כשיש לפחות 3 קבלות. פריט ללא מחיר (`total_agorot=None`) אינו משתתף בחישובי התובנות.
+- [ ] לממש ארבעה סוגים: `monthly_change`, `price_increase` לאותו מוצר באותה חנות, `store_comparison`, ו-`outlier`. קבלה חריגה היא מעל פי 2 מהחציון של החנות, כשיש לפחות 3 קבלות. פריט ללא מחיר (`total_agorot=None`) אינו משתתף בחישובי התובנות. פריט ללא כמות (`qty=None`) אינו משתתף ב-`price_increase` וב-`store_comparison`, כי אי אפשר לחשב לו מחיר ליחידה.
 - [ ] להריץ `pytest tests/test_insights.py`, ולבצע את ה-commits שבטבלה.
 
 ## משימה 8: ממשק
