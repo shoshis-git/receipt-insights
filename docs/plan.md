@@ -115,9 +115,9 @@ def test_rotated_phone_photo_is_upright(tmp_path):
 
 **קבצים:** `src/receipts/checks.py`, `tests/test_checks.py`
 
-**מספק:** `check(r: Receipt, existing: list[Receipt], today: date) -> list[str]`. רשימה ריקה פירושה שהקבלה תקינה. הקודים: `total_mismatch`, `missing_field`, `bad_date`, `duplicate`.
+**מספק:** `check(r: Receipt, existing: list[Receipt], today: date) -> list[str]`. רשימה ריקה פירושה שהקבלה תקינה. הקודים: `total_mismatch`, `missing_field`, `bad_date`, `duplicate`. קבלה עם `items` ריק תקינה במבנה, אבל אי אפשר לאמת את הסכום שלה: היא מקבלת `missing_field`, והשוואת הסכומים לא רצה. תאריך עתידי, או תאריך שקדם ל-`today` ביותר מ-730 ימים, מקבל `bad_date`.
 
-- [ ] לכתוב בדיקות שנכשלות. `make(...)` היא פונקציית עזר בקובץ הבדיקה, שמחזירה קבלה תקינה עם השינויים המבוקשים:
+- [x] לכתוב בדיקות שנכשלות. `make(...)` היא פונקציית עזר בקובץ הבדיקה, שמחזירה קבלה תקינה עם השינויים המבוקשים:
 
 ```python
 T = date(2026, 12, 23)
@@ -135,18 +135,27 @@ def test_missing_item_price_skips_total_comparison():
     r.items[0].total_agorot = None
     assert check(r, [], T) == ["missing_field"]
 
+def test_receipt_without_items_skips_total_comparison():
+    assert check(make(items=[], total=8550), [], T) == ["missing_field"]
+
 def test_refund_is_valid():
     assert check(make(items=[-500], total=-500), [], T) == []
 
 def test_future_date():
     assert check(make(items=[500], total=500, date=date(2027, 1, 1)), [], T) == ["bad_date"]
 
+def test_receipt_older_than_two_years_is_flagged():
+    assert check(make(items=[500], total=500, date=date(2006, 12, 1)), [], T) == ["bad_date"]
+
+def test_receipt_from_last_year_is_valid():
+    assert check(make(items=[500], total=500, date=date(2025, 12, 1)), [], T) == []
+
 def test_same_store_date_total_is_duplicate():
     a, b = make(id="a", items=[500], total=500), make(id="b", items=[500], total=500)
     assert check(b, [a], T) == ["duplicate"]
 ```
 
-- [ ] לממש, להריץ `pytest tests/test_checks.py`, ולבצע את ה-commits שבטבלה. קבלה כפולה רק מסומנת, ולא נמחקת.
+- [x] לממש, להריץ `pytest tests/test_checks.py`, ולבצע את ה-commits שבטבלה. קבלה כפולה רק מסומנת, ולא נמחקת.
 
 ## משימה 4: חילוץ במודל ראייה-שפה
 
@@ -258,9 +267,17 @@ def test_item_without_qty_is_excluded_from_price_insights(receipts_with_all_kind
             i.model_copy(update={"qty": None}) for i in r.items]})
         for r in receipts_with_all_kinds]
     assert {x.kind for x in insights(without_qty)} == {"monthly_change", "outlier"}
+
+@pytest.mark.parametrize("name", ["כללי", "פריט כללי"])
+def test_generic_item_is_excluded_from_price_insights(receipts_with_all_kinds, name):
+    generic = [
+        r.model_copy(update={"items": [
+            i.model_copy(update={"name": name}) for i in r.items]})
+        for r in receipts_with_all_kinds]
+    assert {x.kind for x in insights(generic)} == {"monthly_change", "outlier"}
 ```
 
-- [ ] לממש ארבעה סוגים: `monthly_change`, `price_increase` לאותו מוצר באותה חנות, `store_comparison`, ו-`outlier`. קבלה חריגה היא מעל פי 2 מהחציון של החנות, כשיש לפחות 3 קבלות. פריט ללא מחיר (`total_agorot=None`) אינו משתתף בחישובי התובנות. פריט ללא כמות (`qty=None`) אינו משתתף ב-`price_increase` וב-`store_comparison`, כי אי אפשר לחשב לו מחיר ליחידה.
+- [ ] לממש ארבעה סוגים: `monthly_change`, `price_increase` לאותו מוצר באותה חנות, `store_comparison`, ו-`outlier`. קבלה חריגה היא מעל פי 2 מהחציון של החנות, כשיש לפחות 3 קבלות. פריט ללא מחיר (`total_agorot=None`) אינו משתתף בחישובי התובנות. פריט ללא כמות (`qty=None`) אינו משתתף ב-`price_increase` וב-`store_comparison`, כי אי אפשר לחשב לו מחיר ליחידה. גם פריטים בשם "כללי" או "פריט כללי" אינם משתתפים בשניהם, כי השם לא מזהה מוצר, אבל הם כן נכללים ב-`monthly_change`.
 - [ ] להריץ `pytest tests/test_insights.py`, ולבצע את ה-commits שבטבלה.
 
 ## משימה 8: ממשק
