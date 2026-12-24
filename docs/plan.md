@@ -1,0 +1,274 @@
+# תוכנית עבודה
+
+> למי שמבצע: עובדים משימה אחר משימה לפי superpowers:executing-plans או superpowers:subagent-driven-development.
+
+**מטרה:** מערכת שקוראת קבלות בעברית, בודקת את עצמה ומציגה תובנות על הוצאות, עם דיוק מדוד.
+
+**מבנה:** התמונה מוכנה ומושחרת במחשב, מודל ראייה-שפה חיצוני מחלץ JSON, וקוד מקומי בודק, שומר ומחשב. שתי שיטות החילוץ מממשות אותו ממשק, ולכן אפשר להחליף ולהשוות ביניהן.
+
+**טכנולוגיה:** Python, Pillow, OpenCV, pytesseract, pydantic, SQLite, Streamlit, pytest.
+
+**אפיון:** `docs/spec.md`
+
+## כללים לכל המשימות
+
+- כל הסכומים נשמרים באגורות, כמספרים שלמים.
+- סטייה מותרת בין הפריטים לסכום הכולל: עד 10 אגורות.
+- קטגוריות: מזון, ניקיון, בית, ביגוד, תחבורה, אחר.
+- לשירות החיצוני נשלחים רק קבצים מתוך `data/redacted/`.
+- `data/` ומפתח השירות (`.env`) לא נכנסים ל-GitHub.
+- 20 קבלות לפיתוח ו-40 לבדיקה סופית. לא מכוונים את המערכת לפי ה-40.
+- הקוד רץ ב-Windows, בלי כרטיס גרפי.
+
+## ענפים ו-commits
+
+ה-commit הראשון נכנס ישר ל-`main`: `chore: initial commit`, עם `.gitignore`, `CLAUDE.md` ו-`docs/`. אחריו, ענף ו-Pull Request לכל משימה.
+
+| משימה | ענף | commits |
+| --- | --- | --- |
+| 1 | `feat/data-models` | `chore: add project skeleton` · `feat: add receipt models and label loading` |
+| 2 | `feat/image-redaction` | `feat: straighten and crop receipt photos` · `feat: redact personal details` |
+| 3 | `feat/self-checks` | `feat: check totals and missing fields` · `feat: flag bad dates and duplicates` |
+| 4 | `feat/vlm-extractor` | `feat: add extractor interface` · `feat: extract receipts with vision model` · `feat: retry and report failed extractions` |
+| 5 | `feat/tesseract-baseline` | `feat: parse receipt text` · `feat: add tesseract extractor` |
+| 6 | `feat/evaluation` | `feat: score extraction accuracy` · `docs: add accuracy report` |
+| 7 | `feat/insights` | `feat: store receipts in sqlite` · `feat: compute spending insights` · `feat: phrase insights with number guard` |
+| 8 | `feat/streamlit-app` | `feat: add upload and redaction screen` · `feat: add review screen` · `feat: add insights dashboard` |
+| 9 | `feat/demo` | `feat: add demo mode` · `docs: write readme` |
+
+בכל משימה כותבים את הבדיקות והקוד של commit אחד, ורק אז עוברים לבא.
+
+## מקרים שקל לפספס
+
+1. צילום מסובב מהטלפון: מיושר לפי נתוני הצילום (משימה 2).
+2. סכום לא קריא: נשאר ריק ומסומן לבדיקה, ולא מנוחש (משימה 3).
+3. זיכוי עם סכום שלילי: מתקבל, ומקטין את ההוצאה (משימה 3).
+4. תקלה בשירות או תשובה שאינה JSON תקין: הודעה ברורה, בלי לאבד קבלות אחרות (משימה 4).
+5. חודש בלי נתונים: לא מוצג אחוז שינוי (משימה 7).
+
+## משימה 1: שלד ומבנה הנתונים
+
+**קבצים:** `pyproject.toml`, `.gitignore`, `src/receipts/models.py`, `tests/test_models.py`
+
+**מספק:** `Item(name: str, qty: float | None, total_agorot: int | None, category: str)`; `Receipt(id: str, store: str | None, date: date | None, items: list[Item], discount_agorot: int = 0, total_agorot: int | None)`; `load_label(path: Path) -> Receipt`. `qty` ו-`total_agorot` של פריט הם שדות חובה, ללא ברירת מחדל, אך ערכם יכול להיות `None` כשלא נקרא.
+
+- [ ] לפני הענף הראשון: ליצור `.gitignore` שחוסם את `data/`, `.env` ו-`.venv/`, להריץ `git init -b main`, ולבצע את ה-commit הראשון.
+- [ ] לכתוב בדיקה שנכשלת:
+
+```python
+def test_label_roundtrip(tmp_path):
+    r = Receipt(id="r1", store="מכולת", date=date(2026, 12, 1),
+                items=[Item(name="חלב", qty=2, total_agorot=1420, category="מזון")],
+                total_agorot=1420)
+    p = tmp_path / "r1.json"
+    p.write_text(r.model_dump_json(), encoding="utf-8")
+    assert load_label(p) == r
+
+def test_unknown_category_rejected():
+    with pytest.raises(ValidationError):
+        Item(name="x", qty=1, total_agorot=1, category="שונות")
+
+def test_unread_item_values_are_explicit_none():
+    item = Item(name="x", qty=None, total_agorot=None, category="אחר")
+    assert item.qty is None
+    assert item.total_agorot is None
+
+def test_item_values_are_required():
+    with pytest.raises(ValidationError):
+        Item(name="x", category="אחר")
+```
+
+- [ ] לממש ב-pydantic, להריץ `pytest tests/test_models.py`, ולבצע את ה-commits שבטבלה.
+- [ ] לצלם 10 קבלות ל-`data/raw/`, ולתייג אותן ב-`data/labels/<id>.json`.
+
+## משימה 2: הכנת תמונה והשחרה
+
+**קבצים:** `src/receipts/image_prep.py`, `src/receipts/redact.py`, `tests/test_images.py`
+
+**מספק:** `prepare(src: Path) -> Image`; `redact(img: Image, boxes: list[tuple[int, int, int, int]], dst: Path) -> None`
+
+המשתמש מסמן ידנית את האזורים להשחרה. זיהוי אוטומטי עלול לפספס פרט אישי.
+
+- [ ] לכתוב בדיקות שנכשלות:
+
+```python
+def test_redacted_pixels_are_black_and_metadata_removed(tmp_path):
+    img = Image.new("RGB", (100, 100), "white")
+    redact(img, [(10, 10, 30, 30)], tmp_path / "a.png")
+    out = Image.open(tmp_path / "a.png")
+    assert out.getpixel((20, 20)) == (0, 0, 0)
+    assert out.getpixel((50, 50)) == (255, 255, 255)
+    assert not out.getexif()
+
+def test_rotated_phone_photo_is_upright(tmp_path):
+    img = Image.new("RGB", (200, 100))
+    exif = img.getexif(); exif[274] = 6
+    img.save(tmp_path / "r.jpg", exif=exif)
+    out = prepare(tmp_path / "r.jpg")
+    assert out.height > out.width
+```
+
+- [ ] לממש: יישור לפי EXIF, חיתוך לגבולות הקבלה כשהם מזוהים, ושיפור ניגודיות. אם הגבולות לא זוהו, התמונה נשארת שלמה.
+- [ ] להריץ `pytest tests/test_images.py`, ולבצע את ה-commits שבטבלה.
+
+## משימה 3: בדיקה עצמית
+
+**קבצים:** `src/receipts/checks.py`, `tests/test_checks.py`
+
+**מספק:** `check(r: Receipt, existing: list[Receipt], today: date) -> list[str]`. רשימה ריקה פירושה שהקבלה תקינה. הקודים: `total_mismatch`, `missing_field`, `bad_date`, `duplicate`.
+
+- [ ] לכתוב בדיקות שנכשלות. `make(...)` היא פונקציית עזר בקובץ הבדיקה, שמחזירה קבלה תקינה עם השינויים המבוקשים:
+
+```python
+T = date(2026, 12, 23)
+
+def test_discount_and_tolerance():
+    assert check(make(items=[1250, 890], discount=100, total=2040), [], T) == []
+    assert check(make(items=[1250, 890], discount=100, total=2050), [], T) == []
+    assert check(make(items=[1250, 890], discount=100, total=2051), [], T) == ["total_mismatch"]
+
+def test_missing_total_is_flagged():
+    assert check(make(items=[500], total=None), [], T) == ["missing_field"]
+
+def test_missing_item_price_skips_total_comparison():
+    r = make(items=[500], total=500)
+    r.items[0].total_agorot = None
+    assert check(r, [], T) == ["missing_field"]
+
+def test_refund_is_valid():
+    assert check(make(items=[-500], total=-500), [], T) == []
+
+def test_future_date():
+    assert check(make(items=[500], total=500, date=date(2027, 1, 1)), [], T) == ["bad_date"]
+
+def test_same_store_date_total_is_duplicate():
+    a, b = make(id="a", items=[500], total=500), make(id="b", items=[500], total=500)
+    assert check(b, [a], T) == ["duplicate"]
+```
+
+- [ ] לממש, להריץ `pytest tests/test_checks.py`, ולבצע את ה-commits שבטבלה. קבלה כפולה רק מסומנת, ולא נמחקת.
+
+## משימה 4: חילוץ במודל ראייה-שפה
+
+**קבצים:** `src/receipts/extractors/base.py`, `src/receipts/extractors/vlm.py`, `tests/test_vlm.py`
+
+**מספק:** `Extractor` עם `extract(image: Path) -> Extraction`; `Extraction(receipt: Receipt, seconds: float, cost_usd: float)`; `ExtractionError`; `VlmExtractor(client, model: str)`
+
+- [ ] לפני השליחה הראשונה: לבחור שירות, לקרוא את תנאי שמירת הנתונים שלו, ולהגדיר תקרת הוצאה של 5 דולר. לא להשתמש במסלול שבו התוכן משמש לשיפור המוצרים.
+- [ ] לכתוב בדיקות שנכשלות, עם לקוח מדומה וללא רשת:
+
+```python
+def test_refuses_unredacted_file(fake_client, tmp_path):
+    with pytest.raises(ValueError):
+        VlmExtractor(fake_client, "m").extract(tmp_path / "raw" / "r1.png")
+    assert fake_client.calls == 0
+
+def test_invalid_json_raises_extraction_error(fake_client, redacted_png):
+    fake_client.reply = "לא הצלחתי לקרוא"
+    with pytest.raises(ExtractionError):
+        VlmExtractor(fake_client, "m").extract(redacted_png)
+    assert fake_client.calls == 2
+```
+
+- [ ] לממש: ניסיון חוזר אחד, ואז `ExtractionError`. ההנחיה למודל דורשת JSON לפי מבנה `Receipt`, ו-`null` לכל ערך לא קריא.
+- [ ] להריץ על 10 הקבלות, לשמור את התוצאות ב-`data/results/vlm/`, ולבצע את ה-commits שבטבלה.
+
+**תוצר שאפשר להראות:** טבלה מ-10 קבלות אמיתיות.
+
+## משימה 5: קו בסיס עם Tesseract
+
+**קבצים:** `src/receipts/extractors/tesseract.py`, `tests/test_tesseract.py`
+
+**מספק:** `parse_text(text: str, id: str) -> Receipt`; `TesseractExtractor.extract(image: Path) -> Extraction`
+
+- [ ] להתקין Tesseract עם חבילת השפה `heb`, ולוודא ש-`tesseract --list-langs` מציג אותה.
+- [ ] לכתוב בדיקה שנכשלת:
+
+```python
+def test_parse_simple_receipt():
+    r = parse_text("מכולת השכונה\n01/12/2026\nחלב 7.10\nלחם 8.90\nסה\"כ 16.00", "r1")
+    assert (r.store, r.date, r.total_agorot) == ("מכולת השכונה", date(2026, 12, 1), 1600)
+    assert [i.total_agorot for i in r.items] == [710, 890]
+```
+
+- [ ] לממש עם ביטויים רגולריים. כל הפריטים מקבלים קטגוריה "אחר". להריץ את הבדיקה ולבצע את ה-commits שבטבלה.
+
+## משימה 6: מדידת דיוק
+
+**קבצים:** `src/receipts/evaluate.py`, `tests/test_evaluate.py`, `reports/accuracy.md`
+
+**מספק:** `score(preds: dict[str, Receipt | None], labels: dict[str, Receipt], flags: dict[str, list[str]]) -> Scores`, עם השדות `total_acc`, `date_acc`, `store_acc`, `item_precision`, `item_recall`, `category_acc`, `caught_errors`
+
+- [ ] לכתוב בדיקות שנכשלות:
+
+```python
+def test_failed_extraction_counts_as_wrong(label):
+    assert score({"r1": None}, {"r1": label}, {}).total_acc == 0
+
+def test_caught_errors_is_share_of_wrong_receipts_flagged(two_wrong, labels):
+    s = score(two_wrong, labels, {"r1": ["total_mismatch"], "r2": []})
+    assert s.caught_errors == 0.5
+```
+
+- [ ] לממש. פריט נחשב נכון כשהמחיר זהה והשם דומה ב-80% לפחות (`difflib`).
+- [ ] לאסוף ולתייג עד 60 קבלות, ולקבע את החלוקה ב-`data/split.json` לפני ההרצה הסופית.
+- [ ] להריץ את שתי השיטות על 40 קבלות הבדיקה, ולכתוב ב-`reports/accuracy.md` טבלה, עלות, זמן וחמישה כישלונות מוסברים. לבצע את ה-commits שבטבלה.
+
+**תוצר שאפשר להראות:** טבלת השוואה בין השיטות.
+
+## משימה 7: שמירה ותובנות
+
+**קבצים:** `src/receipts/storage.py`, `src/receipts/insights.py`, `src/receipts/phrasing.py`, `tests/test_insights.py`
+
+**מספק:** `Store(path)` עם `save(r, flags)`, `approve(id)`, `approved() -> list[Receipt]`, `pending() -> list[tuple[Receipt, list[str]]]`; `Insight(kind: str, text: str, numbers: list[float], receipt_ids: list[str])`; `insights(rs: list[Receipt]) -> list[Insight]`; `phrase(i: Insight, llm) -> str`
+
+- [ ] לכתוב בדיקות שנכשלות:
+
+```python
+def test_monthly_change(nov_100_dec_130):
+    i = next(x for x in insights(nov_100_dec_130) if x.kind == "monthly_change")
+    assert i.numbers == [30]
+    assert set(i.receipt_ids) == {"nov", "dec"}
+
+def test_no_change_without_previous_month(only_december):
+    assert all(x.kind != "monthly_change" for x in insights(only_december))
+
+def test_flagged_receipt_excluded_until_approved(store, receipt):
+    store.save(receipt, ["total_mismatch"])
+    assert store.approved() == []
+    store.approve(receipt.id)
+    assert store.approved() == [receipt]
+
+def test_invented_number_falls_back_to_template(insight_30):
+    assert phrase(insight_30, llm=lambda _: "עלייה של 45%") == insight_30.text
+
+def test_unpriced_item_is_excluded_from_insights(receipts_with_unpriced_item):
+    assert all(x.kind != "price_increase" for x in insights(receipts_with_unpriced_item))
+```
+
+- [ ] לממש ארבעה סוגים: `monthly_change`, `price_increase` לאותו מוצר באותה חנות, `store_comparison`, ו-`outlier`. קבלה חריגה היא מעל פי 2 מהחציון של החנות, כשיש לפחות 3 קבלות. פריט ללא מחיר (`total_agorot=None`) אינו משתתף בחישובי התובנות.
+- [ ] להריץ `pytest tests/test_insights.py`, ולבצע את ה-commits שבטבלה.
+
+## משימה 8: ממשק
+
+**קבצים:** `app.py`, `tests/test_app.py`
+
+שלושה מסכים: העלאה והשחרה, קבלות לבדיקה, ולוח תובנות. הממשק מיושר לימין.
+
+- [ ] לכתוב בדיקה עם `streamlit.testing.v1.AppTest`: האפליקציה עולה בלי שגיאה גם כשאין קבלות, ומציגה "עדיין אין קבלות".
+- [ ] לממש: השליחה לחילוץ נפתחת רק אחרי שהמשתמש מאשר שהפרטים האישיים הושחרו. תיקון ידני שומר ומאשר את הקבלה. לחיצה על תובנה מציגה את הקבלות שלה.
+- [ ] לעבור ידנית על המסלול כולו עם 3 קבלות, ולבצע את ה-commits שבטבלה.
+
+## משימה 9: אריזה לתיק העבודות
+
+**קבצים:** `demo/`, `README.md`
+
+- [ ] ליצור ב-`demo/` עשר קבלות לדוגמה עם חנויות בדויות ותוצאות שמורות.
+- [ ] להוסיף מצב הדגמה: `DEMO=1` טוען את `demo/`, ומסתיר את ההעלאה ואת השימוש בשירות. לבדוק ב-`AppTest` שאין בו רכיב העלאה.
+- [ ] לכתוב `README.md`: הבעיה, תמונת מסך, טבלת הדיוק, ההחלטות והמגבלות.
+- [ ] לוודא ש-`git ls-files data .env` לא מחזיר דבר, ואז להעלות ל-GitHub ולפרסם את ההדגמה.
+- [ ] לצלם סרטון הדגמה קצר.
+
+## אחרי זה: וידאו
+
+חילוץ מסרטון שעובר מעל כמה קבלות יקבל תוכנית נפרדת אחרי משימה 9. הוא ישתמש ב-`VlmExtractor` וב-`check` הקיימים.
