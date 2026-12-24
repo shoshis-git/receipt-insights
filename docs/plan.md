@@ -261,9 +261,17 @@ def test_item_without_qty_is_excluded_from_price_insights(receipts_with_all_kind
             i.model_copy(update={"qty": None}) for i in r.items]})
         for r in receipts_with_all_kinds]
     assert {x.kind for x in insights(without_qty)} == {"monthly_change", "outlier"}
+
+@pytest.mark.parametrize("name", ["כללי", "פריט כללי"])
+def test_generic_item_is_excluded_from_price_insights(receipts_with_all_kinds, name):
+    generic = [
+        r.model_copy(update={"items": [
+            i.model_copy(update={"name": name}) for i in r.items]})
+        for r in receipts_with_all_kinds]
+    assert {x.kind for x in insights(generic)} == {"monthly_change", "outlier"}
 ```
 
-- [ ] לממש ארבעה סוגים: `monthly_change`, `price_increase` לאותו מוצר באותה חנות, `store_comparison`, ו-`outlier`. קבלה חריגה היא מעל פי 2 מהחציון של החנות, כשיש לפחות 3 קבלות. פריט ללא מחיר (`total_agorot=None`) אינו משתתף בחישובי התובנות. פריט ללא כמות (`qty=None`) אינו משתתף ב-`price_increase` וב-`store_comparison`, כי אי אפשר לחשב לו מחיר ליחידה.
+- [ ] לממש ארבעה סוגים: `monthly_change`, `price_increase` לאותו מוצר באותה חנות, `store_comparison`, ו-`outlier`. קבלה חריגה היא מעל פי 2 מהחציון של החנות, כשיש לפחות 3 קבלות. פריט ללא מחיר (`total_agorot=None`) אינו משתתף בחישובי התובנות. פריט ללא כמות (`qty=None`) אינו משתתף ב-`price_increase` וב-`store_comparison`, כי אי אפשר לחשב לו מחיר ליחידה. גם פריטים בשם "כללי" או "פריט כללי" אינם משתתפים בשניהם, כי השם לא מזהה מוצר, אבל הם כן נכללים ב-`monthly_change`.
 - [ ] להריץ `pytest tests/test_insights.py`, ולבצע את ה-commits שבטבלה.
 
 ## משימה 8: ממשק
