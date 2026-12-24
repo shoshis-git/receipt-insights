@@ -63,3 +63,38 @@ def test_receipt_without_items_skips_total_comparison():
 
 def test_refund_is_valid():
     assert check(make(items=[-500], total=-500), [], T) == []
+
+
+def test_future_date():
+    r = make(items=[500], total=500, date=date(2027, 1, 1))
+    assert check(r, [], T) == ["bad_date"]
+
+
+def test_receipt_from_today_is_valid():
+    assert check(make(items=[500], total=500, date=T), [], T) == []
+
+
+def test_same_store_date_total_is_duplicate():
+    a = make(id="a", items=[500], total=500)
+    b = make(id="b", items=[500], total=500)
+    assert check(b, [a], T) == ["duplicate"]
+
+
+@pytest.mark.parametrize(
+    "change", [{"store": "ירקן"}, {"date": date(2026, 12, 2)}, {"total": 505}]
+)
+def test_receipt_that_differs_in_one_field_is_not_duplicate(change):
+    a = make(id="a", items=[500], total=500)
+    b = make(**{"id": "b", "items": [500], "total": 500, **change})
+    assert check(b, [a], T) == []
+
+
+def test_receipt_is_not_a_duplicate_of_itself():
+    r = make(id="a", items=[500], total=500)
+    assert check(r, [r], T) == []
+
+
+def test_unread_values_do_not_make_a_duplicate():
+    a = make(id="a", items=[500], total=500, store=None)
+    b = make(id="b", items=[500], total=500, store=None)
+    assert check(b, [a], T) == ["missing_field"]

@@ -12,6 +12,10 @@ def check(r: Receipt, existing: list[Receipt], today: date) -> list[str]:
         problems.append("total_mismatch")
     if _missing_field(r):
         problems.append("missing_field")
+    if r.date is not None and r.date > today:
+        problems.append("bad_date")
+    if any(_is_duplicate(r, other) for other in existing):
+        problems.append("duplicate")
     return problems
 
 
@@ -28,3 +32,10 @@ def _missing_field(r: Receipt) -> bool:
         or None in (r.store, r.date, r.total_agorot)
         or any(None in (item.qty, item.total_agorot) for item in r.items)
     )
+
+
+def _is_duplicate(r: Receipt, other: Receipt) -> bool:
+    key = (r.store, r.date, r.total_agorot)
+    if r.id == other.id or None in key:
+        return False  # The same receipt checked again, or too little to compare.
+    return key == (other.store, other.date, other.total_agorot)

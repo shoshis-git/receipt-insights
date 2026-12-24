@@ -117,7 +117,7 @@ def test_rotated_phone_photo_is_upright(tmp_path):
 
 **מספק:** `check(r: Receipt, existing: list[Receipt], today: date) -> list[str]`. רשימה ריקה פירושה שהקבלה תקינה. הקודים: `total_mismatch`, `missing_field`, `bad_date`, `duplicate`. קבלה עם `items` ריק תקינה במבנה, אבל אי אפשר לאמת את הסכום שלה: היא מקבלת `missing_field`, והשוואת הסכומים לא רצה.
 
-- [ ] לכתוב בדיקות שנכשלות. `make(...)` היא פונקציית עזר בקובץ הבדיקה, שמחזירה קבלה תקינה עם השינויים המבוקשים:
+- [x] לכתוב בדיקות שנכשלות. `make(...)` היא פונקציית עזר בקובץ הבדיקה, שמחזירה קבלה תקינה עם השינויים המבוקשים:
 
 ```python
 T = date(2026, 12, 23)
@@ -149,7 +149,7 @@ def test_same_store_date_total_is_duplicate():
     assert check(b, [a], T) == ["duplicate"]
 ```
 
-- [ ] לממש, להריץ `pytest tests/test_checks.py`, ולבצע את ה-commits שבטבלה. קבלה כפולה רק מסומנת, ולא נמחקת.
+- [x] לממש, להריץ `pytest tests/test_checks.py`, ולבצע את ה-commits שבטבלה. קבלה כפולה רק מסומנת, ולא נמחקת.
 
 ## משימה 4: חילוץ במודל ראייה-שפה
 
