@@ -52,8 +52,8 @@
 
 **מספק:** `Item(name: str, qty: float | None, total_agorot: int | None, category: str)`; `Receipt(id: str, store: str | None, date: date | None, items: list[Item], discount_agorot: int = 0, total_agorot: int | None)`; `load_label(path: Path) -> Receipt`. `qty` ו-`total_agorot` של פריט הם שדות חובה, ללא ברירת מחדל, אך ערכם יכול להיות `None` כשלא נקרא.
 
-- [ ] לפני הענף הראשון: ליצור `.gitignore` שחוסם את `data/`, `.env` ו-`.venv/`, להריץ `git init -b main`, ולבצע את ה-commit הראשון.
-- [ ] לכתוב בדיקה שנכשלת:
+- [x] לפני הענף הראשון: ליצור `.gitignore` שחוסם את `data/`, `.env` ו-`.venv/`, להריץ `git init -b main`, ולבצע את ה-commit הראשון.
+- [x] לכתוב בדיקה שנכשלת:
 
 ```python
 def test_label_roundtrip(tmp_path):
@@ -78,7 +78,7 @@ def test_item_values_are_required():
         Item(name="x", category="אחר")
 ```
 
-- [ ] לממש ב-pydantic, להריץ `pytest tests/test_models.py`, ולבצע את ה-commits שבטבלה.
+- [x] לממש ב-pydantic, להריץ `pytest tests/test_models.py`, ולבצע את ה-commits שבטבלה.
 - [ ] לצלם 10 קבלות ל-`data/raw/`, ולתייג אותן ב-`data/labels/<id>.json`.
 
 ## משימה 2: הכנת תמונה והשחרה
