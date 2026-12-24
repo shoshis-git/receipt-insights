@@ -3,6 +3,7 @@ from datetime import date
 from receipts.models import Receipt
 
 TOLERANCE_AGOROT = 10
+MAX_AGE_DAYS = 730
 
 
 def check(r: Receipt, existing: list[Receipt], today: date) -> list[str]:
@@ -12,7 +13,7 @@ def check(r: Receipt, existing: list[Receipt], today: date) -> list[str]:
         problems.append("total_mismatch")
     if _missing_field(r):
         problems.append("missing_field")
-    if r.date is not None and r.date > today:
+    if r.date is not None and not 0 <= (today - r.date).days <= MAX_AGE_DAYS:
         problems.append("bad_date")
     if any(_is_duplicate(r, other) for other in existing):
         problems.append("duplicate")

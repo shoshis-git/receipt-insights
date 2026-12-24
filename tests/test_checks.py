@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -68,6 +68,22 @@ def test_refund_is_valid():
 def test_future_date():
     r = make(items=[500], total=500, date=date(2027, 1, 1))
     assert check(r, [], T) == ["bad_date"]
+
+
+def test_receipt_older_than_two_years_is_flagged():
+    r = make(items=[500], total=500, date=date(2006, 12, 1))
+    assert check(r, [], T) == ["bad_date"]
+
+
+def test_receipt_from_last_year_is_valid():
+    r = make(items=[500], total=500, date=date(2025, 12, 1))
+    assert check(r, [], T) == []
+
+
+@pytest.mark.parametrize("age, expected", [(730, []), (731, ["bad_date"])])
+def test_oldest_accepted_date(age, expected):
+    r = make(items=[500], total=500, date=T - timedelta(days=age))
+    assert check(r, [], T) == expected
 
 
 def test_receipt_from_today_is_valid():

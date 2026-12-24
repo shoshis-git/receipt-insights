@@ -115,7 +115,7 @@ def test_rotated_phone_photo_is_upright(tmp_path):
 
 **קבצים:** `src/receipts/checks.py`, `tests/test_checks.py`
 
-**מספק:** `check(r: Receipt, existing: list[Receipt], today: date) -> list[str]`. רשימה ריקה פירושה שהקבלה תקינה. הקודים: `total_mismatch`, `missing_field`, `bad_date`, `duplicate`. קבלה עם `items` ריק תקינה במבנה, אבל אי אפשר לאמת את הסכום שלה: היא מקבלת `missing_field`, והשוואת הסכומים לא רצה.
+**מספק:** `check(r: Receipt, existing: list[Receipt], today: date) -> list[str]`. רשימה ריקה פירושה שהקבלה תקינה. הקודים: `total_mismatch`, `missing_field`, `bad_date`, `duplicate`. קבלה עם `items` ריק תקינה במבנה, אבל אי אפשר לאמת את הסכום שלה: היא מקבלת `missing_field`, והשוואת הסכומים לא רצה. תאריך עתידי, או תאריך שקדם ל-`today` ביותר מ-730 ימים, מקבל `bad_date`.
 
 - [x] לכתוב בדיקות שנכשלות. `make(...)` היא פונקציית עזר בקובץ הבדיקה, שמחזירה קבלה תקינה עם השינויים המבוקשים:
 
@@ -143,6 +143,12 @@ def test_refund_is_valid():
 
 def test_future_date():
     assert check(make(items=[500], total=500, date=date(2027, 1, 1)), [], T) == ["bad_date"]
+
+def test_receipt_older_than_two_years_is_flagged():
+    assert check(make(items=[500], total=500, date=date(2006, 12, 1)), [], T) == ["bad_date"]
+
+def test_receipt_from_last_year_is_valid():
+    assert check(make(items=[500], total=500, date=date(2025, 12, 1)), [], T) == []
 
 def test_same_store_date_total_is_duplicate():
     a, b = make(id="a", items=[500], total=500), make(id="b", items=[500], total=500)
