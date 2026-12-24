@@ -9,7 +9,7 @@
 
 ## מצב נוכחי
 
-משימות 1, 2 ו-3 הושלמו. הבאה בתור: משימה 4. עדיין פתוח ממשימה 1: צילום ותיוג של 10 קבלות אמיתיות.
+משימות 1, 2 ו-3 הושלמו. הקוד של משימה 4 הושלם, ונשארה בה ההרצה על 10 הקבלות. עדיין פתוח ממשימה 1: צילום ותיוג של 10 קבלות אמיתיות.
 
 ## כללים שאסור להפר
 
@@ -46,7 +46,9 @@ src/receipts/
   image_prep.py    יישור, חיתוך וניגודיות
   redact.py        השחרת פרטים אישיים
   checks.py        בדיקה עצמית
-  extractors/      base, vlm, tesseract
+  extractors/      base, vlm, costs, tesseract
+  extract.py       פקודת החילוץ
+  prices.json      מחירי המודלים
   evaluate.py      מדידת דיוק
   storage.py       SQLite
   insights.py      חישוב תובנות
@@ -69,6 +71,7 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[dev]"
 pytest
+python -m receipts.extract r1    # או --all. קריאה בתשלום
 streamlit run app.py
 ```
 
