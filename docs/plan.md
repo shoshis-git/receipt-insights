@@ -115,7 +115,7 @@ def test_rotated_phone_photo_is_upright(tmp_path):
 
 **קבצים:** `src/receipts/checks.py`, `tests/test_checks.py`
 
-**מספק:** `check(r: Receipt, existing: list[Receipt], today: date) -> list[str]`. רשימה ריקה פירושה שהקבלה תקינה. הקודים: `total_mismatch`, `missing_field`, `bad_date`, `duplicate`.
+**מספק:** `check(r: Receipt, existing: list[Receipt], today: date) -> list[str]`. רשימה ריקה פירושה שהקבלה תקינה. הקודים: `total_mismatch`, `missing_field`, `bad_date`, `duplicate`. קבלה עם `items` ריק תקינה במבנה, אבל אי אפשר לאמת את הסכום שלה: היא מקבלת `missing_field`, והשוואת הסכומים לא רצה.
 
 - [ ] לכתוב בדיקות שנכשלות. `make(...)` היא פונקציית עזר בקובץ הבדיקה, שמחזירה קבלה תקינה עם השינויים המבוקשים:
 
@@ -134,6 +134,9 @@ def test_missing_item_price_skips_total_comparison():
     r = make(items=[500], total=500)
     r.items[0].total_agorot = None
     assert check(r, [], T) == ["missing_field"]
+
+def test_receipt_without_items_skips_total_comparison():
+    assert check(make(items=[], total=8550), [], T) == ["missing_field"]
 
 def test_refund_is_valid():
     assert check(make(items=[-500], total=-500), [], T) == []
