@@ -4,13 +4,14 @@ import ssl
 import time
 from pathlib import Path
 
+import httpx2
 import truststore
 from dotenv import dotenv_values
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 from PIL import Image, ImageOps
 
-from receipts.extractors.base import Extraction, Extractor
+from receipts.extractors.base import Extraction, ExtractionError, Extractor
 from receipts.extractors.costs import CostLedger, load_price
 from receipts.models import Receipt
 
@@ -19,6 +20,8 @@ REDACTED_DIR = Path("data/redacted")
 MAX_SIDE = 3072
 MAX_OUTPUT_TOKENS = 16_384  # bounds the cost of a runaway answer
 TIMEOUT_MS = 120_000
+ATTEMPTS = 2
+RETRY_DELAY_SECONDS = 2
 
 PROMPT = """\
 Transcribe this Israeli receipt. The text is mostly in Hebrew.
@@ -42,6 +45,10 @@ Transcribe this Israeli receipt. The text is mostly in Hebrew.
 
 class MissingKeyError(Exception):
     """GEMINI_API_KEY is not set in the .env file."""
+
+
+class _AttemptError(Exception):
+    """This attempt failed, but another one may succeed."""
 
 
 def create_client() -> genai.Client:
@@ -71,30 +78,59 @@ class VlmExtractor(Extractor):
         if not image.resolve().is_relative_to(REDACTED_DIR.resolve()):
             raise ValueError(f"Only files in {REDACTED_DIR} may be sent: {image}")
         start = time.perf_counter()
-        response, cost_usd = self._call(_encode(image), image.stem)
-        receipt = _parse(response.text, image.stem)
-        seconds = time.perf_counter() - start
-        return Extraction(receipt=receipt, seconds=seconds, cost_usd=cost_usd)
+        try:
+            jpeg = _encode(image)
+        except (OSError, Image.DecompressionBombError) as error:
+            raise ExtractionError("לא ניתן לפתוח את התמונה") from error
 
-    def _call(
-        self, jpeg: bytes, receipt_id: str
-    ) -> tuple[types.GenerateContentResponse, float]:
-        self._ledger.require_budget()
-        response = self._client.models.generate_content(
-            model=self._model,
-            contents=[types.Part.from_bytes(data=jpeg, mime_type="image/jpeg"), PROMPT],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_json_schema=_response_schema(),
-                max_output_tokens=MAX_OUTPUT_TOKENS,
-            ),
+        cost_usd = 0.0
+        for attempt in range(ATTEMPTS):
+            if attempt > 0:
+                time.sleep(RETRY_DELAY_SECONDS)
+            self._ledger.require_budget()
+            try:
+                response = self._send(jpeg)
+                cost_usd += self._record_cost(response, image.stem)
+                receipt = _parse(response.text, image.stem)
+            except _AttemptError as error:
+                failure = error
+                continue
+            seconds = time.perf_counter() - start
+            return Extraction(receipt=receipt, seconds=seconds, cost_usd=cost_usd)
+        raise ExtractionError(f"{failure}, גם בניסיון חוזר") from failure
+
+    def _send(self, jpeg: bytes) -> types.GenerateContentResponse:
+        config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_json_schema=_response_schema(),
+            max_output_tokens=MAX_OUTPUT_TOKENS,
         )
+        image_part = types.Part.from_bytes(data=jpeg, mime_type="image/jpeg")
+        try:
+            return self._client.models.generate_content(
+                model=self._model, contents=[image_part, PROMPT], config=config
+            )
+        except errors.APIError as error:
+            message = f"השירות החזיר שגיאה {error.code} ({error.status})"
+            if error.code in (408, 429) or error.code >= 500:
+                raise _AttemptError(message) from error
+            raise ExtractionError(message) from error
+        except httpx2.TransportError as error:
+            raise _AttemptError(f"תקלת רשת ({type(error).__name__})") from error
+        except ValueError as error:  # the service answered with something unexpected
+            raise _AttemptError("תשובה לא תקינה מהשירות") from error
+
+    def _record_cost(
+        self, response: types.GenerateContentResponse, receipt_id: str
+    ) -> float:
         usage = response.usage_metadata
+        if usage is None or usage.prompt_token_count is None:
+            raise _AttemptError("השירות לא דיווח על מספר הטוקנים, ולכן העלות לא ידועה")
         input_tokens = usage.prompt_token_count
         output_tokens = (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)
         cost_usd = self._price.cost_usd(input_tokens, output_tokens)
         self._ledger.add(receipt_id, self._model, input_tokens, output_tokens, cost_usd)
-        return response, cost_usd
+        return cost_usd
 
 
 def _encode(image: Path) -> bytes:
@@ -118,5 +154,8 @@ def _response_schema() -> dict:
     return schema
 
 
-def _parse(text: str, receipt_id: str) -> Receipt:
-    return Receipt.model_validate({**json.loads(text), "id": receipt_id})
+def _parse(text: str | None, receipt_id: str) -> Receipt:
+    try:
+        return Receipt.model_validate({**json.loads(text or ""), "id": receipt_id})
+    except (ValueError, TypeError) as error:  # not JSON, not an object, or not a receipt
+        raise _AttemptError("תשובת המודל אינה קבלה תקינה") from error

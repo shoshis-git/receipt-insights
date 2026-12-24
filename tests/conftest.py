@@ -6,7 +6,7 @@ import pytest
 from google.genai import types
 from PIL import Image
 
-from receipts.extractors import costs
+from receipts.extractors import costs, vlm
 
 ANSWER = {
     "store": "מכולת",
@@ -57,6 +57,7 @@ def project(tmp_path, monkeypatch):
     model = {"input_usd_per_million": 1.0, "output_usd_per_million": 10.0}
     prices.write_text(json.dumps({"models": {"m": model}}), encoding="utf-8")
     monkeypatch.setattr(costs, "PRICES_PATH", prices)
+    monkeypatch.setattr(vlm, "RETRY_DELAY_SECONDS", 0, raising=False)
     monkeypatch.chdir(tmp_path)
     return tmp_path
 

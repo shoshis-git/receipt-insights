@@ -3,13 +3,16 @@ import json
 import ssl
 from datetime import date
 
+import httpx2
 import pytest
 import truststore
 from google import genai
+from google.genai import errors
 from PIL import Image
 
 from conftest import ANSWER
 from receipts.extractors import vlm
+from receipts.extractors.base import ExtractionError
 from receipts.extractors.costs import BUDGET_USD, BudgetExceededError, CostLedger
 from receipts.extractors.vlm import MissingKeyError, VlmExtractor, create_client
 
@@ -129,3 +132,77 @@ def test_missing_key_is_reported(project, content):
 
 def test_default_model():
     assert vlm.DEFAULT_MODEL == "gemini-3.5-flash-lite"
+
+
+NETWORK_ERROR = httpx2.ConnectError("no route")
+SERVER_ERROR = errors.ServerError(503, {"error": {"status": "UNAVAILABLE"}})
+RATE_LIMIT = errors.ClientError(429, {"error": {"status": "RESOURCE_EXHAUSTED"}})
+BAD_KEY = errors.ClientError(400, {"error": {"status": "INVALID_ARGUMENT"}})
+
+
+def test_invalid_json_raises_extraction_error(fake_client, redacted_png):
+    fake_client.reply = "לא הצלחתי לקרוא"
+    with pytest.raises(ExtractionError):
+        VlmExtractor(fake_client, "m").extract(redacted_png)
+    assert fake_client.calls == 2
+
+
+@pytest.mark.parametrize("reply", [None, "[]", "{}", '{"store": "מכולת"}'])
+def test_answer_that_is_not_a_receipt_raises_extraction_error(
+    fake_client, redacted_png, reply
+):
+    fake_client.reply = reply
+    with pytest.raises(ExtractionError):
+        VlmExtractor(fake_client, "m").extract(redacted_png)
+    assert fake_client.calls == 2
+
+
+@pytest.mark.parametrize("failure", [NETWORK_ERROR, SERVER_ERROR, RATE_LIMIT, "not json"])
+def test_second_attempt_can_succeed(fake_client, redacted_png, failure):
+    fake_client.replies = [failure]
+    r = VlmExtractor(fake_client, "m").extract(redacted_png).receipt
+    assert r.total_agorot == 1420
+    assert fake_client.calls == 2
+
+
+@pytest.mark.parametrize("failure", [NETWORK_ERROR, SERVER_ERROR])
+def test_service_failure_is_retried_once(fake_client, redacted_png, failure):
+    fake_client.reply = failure
+    with pytest.raises(ExtractionError):
+        VlmExtractor(fake_client, "m").extract(redacted_png)
+    assert fake_client.calls == 2
+
+
+def test_rejected_request_is_not_retried(fake_client, redacted_png):
+    fake_client.reply = BAD_KEY
+    with pytest.raises(ExtractionError, match="400"):
+        VlmExtractor(fake_client, "m").extract(redacted_png)
+    assert fake_client.calls == 1
+
+
+def test_cost_includes_the_failed_attempt(fake_client, redacted_png):
+    fake_client.replies = ["not json"]
+    extraction = VlmExtractor(fake_client, "m").extract(redacted_png)
+    assert extraction.cost_usd == pytest.approx(0.008)
+    assert CostLedger().spent_usd() == pytest.approx(0.008)
+
+
+def test_budget_is_checked_before_the_retry(fake_client, redacted_png):
+    CostLedger().add("r0", "m", 1, 1, BUDGET_USD - 0.001)
+    fake_client.reply = "not json"
+    with pytest.raises(BudgetExceededError):
+        VlmExtractor(fake_client, "m").extract(redacted_png)
+    assert fake_client.calls == 1
+
+
+def test_answer_without_token_counts_is_not_reported_as_free(fake_client, redacted_png):
+    fake_client.usage = None
+    with pytest.raises(ExtractionError):
+        VlmExtractor(fake_client, "m").extract(redacted_png)
+
+
+def test_unreadable_image_raises_extraction_error(fake_client, redacted_png):
+    redacted_png.write_bytes(b"not an image")
+    with pytest.raises(ExtractionError):
+        VlmExtractor(fake_client, "m").extract(redacted_png)
+    assert fake_client.calls == 0

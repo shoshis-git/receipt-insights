@@ -13,6 +13,10 @@ class BudgetExceededError(Exception):
     """The spending limit was reached, so no further call is allowed."""
 
 
+class UnknownPriceError(ValueError):
+    """The model has no price, so its spending could not be tracked."""
+
+
 class Price(BaseModel):
     input_usd_per_million: float
     output_usd_per_million: float
@@ -27,7 +31,7 @@ class Price(BaseModel):
 def load_price(model: str) -> Price:
     models = json.loads(PRICES_PATH.read_text(encoding="utf-8"))["models"]
     if model not in models:
-        raise ValueError(f"No price for model {model!r}. Add it to {PRICES_PATH.name}.")
+        raise UnknownPriceError(f"אין מחיר למודל {model}. יש להוסיף אותו ל-{PRICES_PATH.name}.")
     return Price.model_validate(models[model])
 
 
