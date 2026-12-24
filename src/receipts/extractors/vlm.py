@@ -1,0 +1,122 @@
+import io
+import json
+import ssl
+import time
+from pathlib import Path
+
+import truststore
+from dotenv import dotenv_values
+from google import genai
+from google.genai import types
+from PIL import Image, ImageOps
+
+from receipts.extractors.base import Extraction, Extractor
+from receipts.extractors.costs import CostLedger, load_price
+from receipts.models import Receipt
+
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+REDACTED_DIR = Path("data/redacted")
+MAX_SIDE = 3072
+MAX_OUTPUT_TOKENS = 16_384  # bounds the cost of a runaway answer
+TIMEOUT_MS = 120_000
+
+PROMPT = """\
+Transcribe this Israeli receipt. The text is mostly in Hebrew.
+
+- Copy only what is printed. Never guess, calculate or correct a value, even if
+  the amounts do not add up. Use null for any value you cannot read with certainty.
+- Black rectangles hide personal details. Ignore them.
+- Amounts are integers in agorot: 14.20 shekels is 1420. Refunds are negative.
+- date: dates on the receipt are day first. Return YYYY-MM-DD.
+- items: one entry per purchased product, in the printed order. Return an empty
+  list if the receipt does not list its products.
+- name: as printed, in Hebrew. If it is unreadable, use "לא קריא" and set qty to null.
+- qty: the number of units, or the weight for a product sold by weight. Use 1 if the
+  line prints no quantity.
+- item total_agorot: the price of the whole line, before discounts.
+- discount_agorot: the sum of all discounts as a positive number, 0 if there are none.
+- total_agorot: the final amount to pay.
+- category: the best match for the product, "אחר" if none fits.
+"""
+
+
+class MissingKeyError(Exception):
+    """GEMINI_API_KEY is not set in the .env file."""
+
+
+def create_client() -> genai.Client:
+    key = dotenv_values(".env", encoding="utf-8-sig").get("GEMINI_API_KEY")
+    if not key:
+        raise MissingKeyError("חסר GEMINI_API_KEY בקובץ .env. אפשר להעתיק את .env.example.")
+    # Trust the certificates installed in Windows, where a filtering proxy adds its own.
+    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    return genai.Client(
+        api_key=key,
+        http_options=types.HttpOptions(
+            timeout=TIMEOUT_MS,
+            client_args={"verify": context},
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
+
+
+class VlmExtractor(Extractor):
+    def __init__(self, client: genai.Client, model: str = DEFAULT_MODEL):
+        self._client = client
+        self._model = model
+        self._price = load_price(model)
+        self._ledger = CostLedger()
+
+    def extract(self, image: Path) -> Extraction:
+        if not image.resolve().is_relative_to(REDACTED_DIR.resolve()):
+            raise ValueError(f"Only files in {REDACTED_DIR} may be sent: {image}")
+        start = time.perf_counter()
+        response, cost_usd = self._call(_encode(image), image.stem)
+        receipt = _parse(response.text, image.stem)
+        seconds = time.perf_counter() - start
+        return Extraction(receipt=receipt, seconds=seconds, cost_usd=cost_usd)
+
+    def _call(
+        self, jpeg: bytes, receipt_id: str
+    ) -> tuple[types.GenerateContentResponse, float]:
+        self._ledger.require_budget()
+        response = self._client.models.generate_content(
+            model=self._model,
+            contents=[types.Part.from_bytes(data=jpeg, mime_type="image/jpeg"), PROMPT],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_json_schema=_response_schema(),
+                max_output_tokens=MAX_OUTPUT_TOKENS,
+            ),
+        )
+        usage = response.usage_metadata
+        input_tokens = usage.prompt_token_count
+        output_tokens = (usage.candidates_token_count or 0) + (usage.thoughts_token_count or 0)
+        cost_usd = self._price.cost_usd(input_tokens, output_tokens)
+        self._ledger.add(receipt_id, self._model, input_tokens, output_tokens, cost_usd)
+        return response, cost_usd
+
+
+def _encode(image: Path) -> bytes:
+    """Return a JPEG copy that fits MAX_SIDE. Only the pixels are copied, not metadata."""
+    with Image.open(image) as source:
+        img = ImageOps.exif_transpose(source).convert("RGB")
+    img.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+    clean = Image.new("RGB", img.size)
+    clean.paste(img)
+    buffer = io.BytesIO()
+    clean.save(buffer, "JPEG", quality=95)
+    return buffer.getvalue()
+
+
+def _response_schema() -> dict:
+    """The Receipt schema without id, which the model must not choose."""
+    schema = Receipt.model_json_schema()
+    del schema["properties"]["id"]
+    del schema["properties"]["discount_agorot"]["default"]
+    schema["required"] = list(schema["properties"])
+    return schema
+
+
+def _parse(text: str, receipt_id: str) -> Receipt:
+    return Receipt.model_validate({**json.loads(text), "id": receipt_id})

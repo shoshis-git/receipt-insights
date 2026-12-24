@@ -7,10 +7,13 @@ name = "receipt-insights"
 version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = [
+    "google-genai>=3.12,<4.0",
     "numpy>=1.26",
     "opencv-python-headless>=4.8",
     "Pillow>=10.0",
     "pydantic>=2.0,<3.0",
+    "python-dotenv>=1.0",
+    "truststore>=0.10",
 ]
 
 [project.optional-dependencies]
@@ -20,6 +23,9 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+receipts = ["prices.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

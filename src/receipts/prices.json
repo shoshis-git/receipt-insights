@@ -1,0 +1,10 @@
+{
+  "source": "https://ai.google.dev/gemini-api/docs/pricing",
+  "checked": "2026-12-24",
+  "models": {
+    "gemini-3.5-flash-lite": {
+      "input_usd_per_million": 0.30,
+      "output_usd_per_million": 2.50
+    }
+  }
+}
