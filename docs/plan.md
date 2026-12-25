@@ -6,7 +6,7 @@
 
 **מבנה:** התמונה מוכנה ומושחרת במחשב, מודל ראייה-שפה חיצוני מחלץ JSON, וקוד מקומי בודק, שומר ומחשב. שתי שיטות החילוץ מממשות אותו ממשק, ולכן אפשר להחליף ולהשוות ביניהן.
 
-**טכנולוגיה:** Python, Pillow, OpenCV, pytesseract, pydantic, SQLite, Streamlit, pytest.
+**טכנולוגיה:** Python, Pillow, OpenCV, Gemini API (`google-genai`), pytesseract, pydantic, SQLite, Streamlit, pytest.
 
 **אפיון:** `docs/spec.md`
 
@@ -14,7 +14,7 @@
 
 - כל הסכומים נשמרים באגורות, כמספרים שלמים.
 - סטייה מותרת בין הפריטים לסכום הכולל: עד 10 אגורות.
-- קטגוריות: מזון, ניקיון, בית, ביגוד, תחבורה, אחר.
+- קטגוריות: מזון, ניקיון, בית, ביגוד, תחבורה, שירותים (מנויים ושירותים שאינם מוצר), אחר.
 - לשירות החיצוני נשלחים רק קבצים מתוך `data/redacted/`.
 - `data/` ומפתח השירות (`.env`) לא נכנסים ל-GitHub.
 - 20 קבלות לפיתוח ו-40 לבדיקה סופית. לא מכוונים את המערכת לפי ה-40.
@@ -159,12 +159,23 @@ def test_same_store_date_total_is_duplicate():
 
 ## משימה 4: חילוץ במודל ראייה-שפה
 
-**קבצים:** `src/receipts/extractors/base.py`, `src/receipts/extractors/vlm.py`, `tests/test_vlm.py`
+**קבצים:** `src/receipts/extractors/base.py`, `src/receipts/extractors/vlm.py`, `src/receipts/extractors/costs.py`, `src/receipts/extract.py`, `src/receipts/prices.json`, `.env.example`, `tests/conftest.py`, `tests/test_extractors.py`, `tests/test_costs.py`, `tests/test_vlm.py`, `tests/test_extract.py`
 
-**מספק:** `Extractor` עם `extract(image: Path) -> Extraction`; `Extraction(receipt: Receipt, seconds: float, cost_usd: float)`; `ExtractionError`; `VlmExtractor(client, model: str)`
+**מספק:** `Extractor` עם `extract(image: Path) -> Extraction`; `Extraction(receipt: Receipt, seconds: float, cost_usd: float)`; `ExtractionError`; `VlmExtractor(client, model: str)`; הפקודה `python -m receipts.extract r1`, או `--all`
 
-- [ ] לפני השליחה הראשונה: לבחור שירות, לקרוא את תנאי שמירת הנתונים שלו, ולהגדיר תקרת הוצאה של 5 דולר. לא להשתמש במסלול שבו התוכן משמש לשיפור המוצרים.
-- [ ] לכתוב בדיקות שנכשלות, עם לקוח מדומה וללא רשת:
+**החלטות:**
+
+- **שירות:** Gemini API במסלול בתשלום, עם ה-SDK הרשמי `google-genai`. מודל ברירת המחדל הוא `gemini-3.5-flash-lite`, ואפשר להחליף אותו ב-`--model`.
+- **תנאי השירות (נבדקו ב-24.12.2026):** במסלול בתשלום התוכן לא משמש לשיפור המוצרים. הוא נשמר לזמן מוגבל, שאורכו לא מצוין, לאיתור שימוש אסור ולדרישות חוק.
+- **מפתח:** `GEMINI_API_KEY` בקובץ `.env`. המפתח לא מודפס ולא נכתב ללוג.
+- **רשת:** `truststore` סומך על האישורים של Windows, כי המחשב מאחורי נטפרי. אימות האישורים תמיד פעיל.
+- **פלט:** JSON מובנה לפי `Receipt`, בלי `id`, שנקבע משם הקובץ. ערך לא קריא הוא `null`, וקבלה בלי פירוט מחזירה `items` ריק. שם פריט לא יכול להיות `null`, ולכן פריט ששמו לא קריא נקרא "לא קריא" ומקבל `qty=null`, כדי שהקבלה תסומן לבדיקה.
+- **תמונה:** נשלח עותק JPEG בלי נתוני צילום, עם צלע ארוכה של עד 3072 פיקסלים.
+- **עלות:** מחושבת מהטוקנים שהשירות מדווח, כולל ניסיון שנכשל, לפי המחירים ב-`src/receipts/prices.json`. מודל בלי מחיר נדחה. כל קריאה נרשמת ב-`data/results/costs.jsonl`, וב-5 דולר לא נשלחת קריאה חדשה.
+- **תקלות:** ניסיון חוזר אחד על תקלת רשת, עומס או תשובה לא תקינה, ואז `ExtractionError`. בקשה שהשירות דחה, למשל בגלל מפתח שגוי, לא נשלחת שוב. כישלון בקבלה אחת לא עוצר את האחרות.
+
+- [x] לפני השליחה הראשונה: לבחור שירות, לקרוא את תנאי שמירת הנתונים שלו, ולהגדיר תקרת הוצאה של 5 דולר. לא להשתמש במסלול שבו התוכן משמש לשיפור המוצרים.
+- [x] לכתוב בדיקות שנכשלות, עם לקוח מדומה וללא רשת:
 
 ```python
 def test_refuses_unredacted_file(fake_client, tmp_path):
@@ -179,8 +190,8 @@ def test_invalid_json_raises_extraction_error(fake_client, redacted_png):
     assert fake_client.calls == 2
 ```
 
-- [ ] לממש: ניסיון חוזר אחד, ואז `ExtractionError`. ההנחיה למודל דורשת JSON לפי מבנה `Receipt`, ו-`null` לכל ערך לא קריא.
-- [ ] להריץ על 10 הקבלות, לשמור את התוצאות ב-`data/results/vlm/`, ולבצע את ה-commits שבטבלה.
+- [x] לממש: ניסיון חוזר אחד, ואז `ExtractionError`. ההנחיה למודל דורשת JSON לפי מבנה `Receipt`, ו-`null` לכל ערך לא קריא. לבצע את ה-commits שבטבלה.
+- [x] להריץ על 10 הקבלות, ולשמור את התוצאות ב-`data/results/vlm/`.
 
 **תוצר שאפשר להראות:** טבלה מ-10 קבלות אמיתיות.
 
