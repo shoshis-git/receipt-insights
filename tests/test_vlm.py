@@ -68,6 +68,14 @@ def test_requested_schema_is_the_receipt_without_id(fake_client, redacted_png):
     assert {"type": "null"} in schema["properties"]["total_agorot"]["anyOf"]
 
 
+def test_requested_schema_lists_every_category(fake_client, redacted_png):
+    VlmExtractor(fake_client, "m").extract(redacted_png)
+    schema = fake_client.requests[0].config.response_json_schema
+    assert schema["$defs"]["Item"]["properties"]["category"]["enum"] == [
+        "מזון", "ניקיון", "בית", "ביגוד", "תחבורה", "שירותים", "אחר"
+    ]
+
+
 def test_uses_the_given_model(fake_client, redacted_png):
     VlmExtractor(fake_client, "m").extract(redacted_png)
     assert fake_client.requests[0].model == "m"

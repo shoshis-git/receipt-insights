@@ -9,7 +9,7 @@ class Item(BaseModel):
     name: str
     qty: float | None
     total_agorot: int | None
-    category: Literal["מזון", "ניקיון", "בית", "ביגוד", "תחבורה", "אחר"]
+    category: Literal["מזון", "ניקיון", "בית", "ביגוד", "תחבורה", "שירותים", "אחר"]
 
 
 class Receipt(BaseModel):
