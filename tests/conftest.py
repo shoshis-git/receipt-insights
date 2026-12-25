@@ -1,8 +1,10 @@
 import json
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import pytesseract
 from google.genai import types
 from PIL import Image
 
@@ -48,6 +50,31 @@ class FakeClient:
 @pytest.fixture
 def fake_client():
     return FakeClient()
+
+
+@pytest.fixture
+def fake_tesseract(monkeypatch):
+    """Stands in for the installed program. An exception given as a value is raised."""
+    fake = SimpleNamespace(
+        languages=["eng", "heb", "osd"],
+        text=f"מכולת\n{date.today():%d/%m/%Y}\nחלב 14.20\nסה\"כ 14.20",
+        langs=[],
+    )
+
+    def give(value):
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    def image_to_string(image, lang, **options):
+        fake.langs.append(lang)
+        return give(fake.text)
+
+    monkeypatch.setattr(pytesseract, "get_languages", lambda **_: give(fake.languages))
+    monkeypatch.setattr(pytesseract, "image_to_string", image_to_string)
+    # Restored after the test, because the extractor sets it.
+    monkeypatch.setattr(pytesseract.pytesseract, "tesseract_cmd", "tesseract")
+    return fake
 
 
 @pytest.fixture

@@ -1,8 +1,15 @@
 from datetime import date
 
 import pytest
+import pytesseract
 
-from receipts.extractors.tesseract import parse_text
+from receipts.extractors import tesseract
+from receipts.extractors.base import ExtractionError
+from receipts.extractors.tesseract import (
+    TesseractExtractor,
+    TesseractSetupError,
+    parse_text,
+)
 
 
 def names_and_totals(text):
@@ -120,3 +127,49 @@ def test_barcode_is_not_part_of_the_name():
 
 def test_direction_marks_are_ignored():
     assert names_and_totals("\u200fחלב \u200e7.10\u200f") == [("חלב", 710)]
+
+
+def test_extractor_reads_hebrew_and_english_for_free(fake_tesseract, redacted_png):
+    extraction = TesseractExtractor().extract(redacted_png)
+    assert extraction.receipt == parse_text(fake_tesseract.text, "r1")
+    assert extraction.cost_usd == 0
+    assert extraction.seconds >= 0
+    assert fake_tesseract.langs == ["heb+eng"]
+
+
+def test_missing_program_is_a_clear_message(fake_tesseract):
+    fake_tesseract.languages = pytesseract.TesseractNotFoundError()
+    with pytest.raises(TesseractSetupError, match="Tesseract לא מותקן"):
+        TesseractExtractor()
+
+
+@pytest.mark.parametrize("installed, missing", [(["eng", "osd"], "heb"), (["heb"], "eng")])
+def test_missing_language_is_a_clear_message(fake_tesseract, installed, missing):
+    fake_tesseract.languages = installed
+    with pytest.raises(TesseractSetupError, match=missing):
+        TesseractExtractor()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [pytesseract.TesseractError(1, "boom"), RuntimeError("Tesseract process timeout")],
+)
+def test_failed_reading_raises_extraction_error(fake_tesseract, redacted_png, failure):
+    extractor = TesseractExtractor()
+    fake_tesseract.text = failure
+    with pytest.raises(ExtractionError):
+        extractor.extract(redacted_png)
+
+
+def test_damaged_image_raises_extraction_error(fake_tesseract, redacted_png):
+    redacted_png.write_bytes(b"not an image")
+    with pytest.raises(ExtractionError):
+        TesseractExtractor().extract(redacted_png)
+
+
+def test_windows_install_folder_is_used_when_it_exists(fake_tesseract, tmp_path, monkeypatch):
+    program = tmp_path / "tesseract.exe"
+    program.touch()
+    monkeypatch.setattr(tesseract, "WINDOWS_PROGRAM", program)
+    TesseractExtractor()
+    assert pytesseract.pytesseract.tesseract_cmd == str(program)

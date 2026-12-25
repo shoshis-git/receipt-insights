@@ -127,3 +127,39 @@ def test_model_without_a_price_is_a_clear_message(project, fake_client, add_imag
     assert extract.main(["r1", "--model", "unpriced"]) == 1
     assert "unpriced" in capsys.readouterr().out
     assert fake_client.calls == 0
+
+
+def test_tesseract_method_saves_separately_without_calling_the_service(
+    run, fake_client, fake_tesseract, add_image, capsys
+):
+    add_image("r1.jpg")
+    run("r1")
+    capsys.readouterr()
+    assert extract.main(["r1", "--method", "tesseract"]) == 0
+    path = Path("data/results/tesseract/r1.json")
+    result = Extraction.model_validate_json(path.read_text(encoding="utf-8"))
+    assert (result.receipt.total_agorot, result.cost_usd) == (1420, 0)
+    assert saved("r1").receipt.items[0].category == "מזון"
+    assert fake_client.calls == 1
+    out = capsys.readouterr().out
+    assert "r1: לבדיקה (missing_field)" in out
+    assert "עלות מצטברת" not in out
+
+
+def test_tesseract_method_reads_only_redacted_images(project, fake_tesseract, add_image, capsys):
+    add_image("r1.jpg", folder="raw")
+    assert extract.main(["r1", "--method", "tesseract"]) == 1
+    assert "r1: נכשלה" in capsys.readouterr().out
+    assert fake_tesseract.langs == []
+
+
+def test_missing_tesseract_is_a_clear_message(project, fake_tesseract, add_image, capsys):
+    add_image("r1.jpg")
+    fake_tesseract.languages = ["eng"]
+    assert extract.main(["r1", "--method", "tesseract"]) == 1
+    assert "heb" in capsys.readouterr().out
+
+
+def test_model_is_only_for_the_vlm_method(project, fake_tesseract):
+    with pytest.raises(SystemExit):
+        extract.main(["r1", "--method", "tesseract", "--model", "m"])

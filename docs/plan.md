@@ -197,12 +197,19 @@ def test_invalid_json_raises_extraction_error(fake_client, redacted_png):
 
 ## משימה 5: קו בסיס עם Tesseract
 
-**קבצים:** `src/receipts/extractors/tesseract.py`, `tests/test_tesseract.py`
+**קבצים:** `src/receipts/extractors/tesseract.py`, `src/receipts/extract.py`, `tests/test_tesseract.py`, `tests/test_extract.py`, `tests/conftest.py`
 
-**מספק:** `parse_text(text: str, id: str) -> Receipt`; `TesseractExtractor.extract(image: Path) -> Extraction`
+**מספק:** `parse_text(text: str, id: str) -> Receipt`; `TesseractExtractor.extract(image: Path) -> Extraction`; האפשרות `--method vlm|tesseract` בפקודה `python -m receipts.extract`
 
-- [ ] להתקין Tesseract עם חבילת השפה `heb`, ולוודא ש-`tesseract --list-langs` מציג אותה.
-- [ ] לכתוב בדיקה שנכשלת:
+**החלטות:**
+
+- **קלט ופלט:** אותן תמונות מ-`data/redacted/`, בשפות `heb+eng` ועם `cost_usd=0`. התוצאות נשמרות ב-`data/results/tesseract/`.
+- **כללים:** פשוטים וכלליים, בלי התאמה לקבלה מסוימת, כדי שההשוואה תהיה הוגנת.
+- **ערך שלא זוהה:** נשאר `null`. כמות נקראת רק כשמודפס "כמות x מחיר", ולכן רוב הקבלות יסומנו `missing_field`.
+- **התקנה חסרה:** אם Tesseract, `heb` או `eng` חסרים, מוצגת הודעה ברורה. הבדיקות לא תלויות בהתקנה.
+
+- [x] להתקין Tesseract עם חבילת השפה `heb`, ולוודא ש-`tesseract --list-langs` מציג אותה.
+- [x] לכתוב בדיקה שנכשלת:
 
 ```python
 def test_parse_simple_receipt():
@@ -211,7 +218,7 @@ def test_parse_simple_receipt():
     assert [i.total_agorot for i in r.items] == [710, 890]
 ```
 
-- [ ] לממש עם ביטויים רגולריים. כל הפריטים מקבלים קטגוריה "אחר". להריץ את הבדיקה ולבצע את ה-commits שבטבלה.
+- [x] לממש עם ביטויים רגולריים. כל הפריטים מקבלים קטגוריה "אחר". להריץ את הבדיקה ולבצע את ה-commits שבטבלה.
 
 ## משימה 6: מדידת דיוק
 

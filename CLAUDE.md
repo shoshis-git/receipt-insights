@@ -9,7 +9,7 @@
 
 ## מצב נוכחי
 
-משימות 1, 2, 3 ו-4 הושלמו. הבאה בתור: משימה 5.
+משימות 1 עד 5 הושלמו. הבאה בתור: משימה 6.
 
 ## כללים שאסור להפר
 
@@ -73,6 +73,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 pytest
 python -m receipts.extract r1    # או --all. קריאה בתשלום
+python -m receipts.extract r1 --method tesseract    # מקומי, בלי עלות
 streamlit run app.py
 ```
 

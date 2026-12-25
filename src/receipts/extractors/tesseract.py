@@ -1,7 +1,17 @@
 import re
+import time
 from datetime import date
+from pathlib import Path
 
+import pytesseract
+from PIL import Image, ImageOps
+
+from receipts.extractors.base import Extraction, ExtractionError, Extractor
 from receipts.models import Item, Receipt
+
+WINDOWS_PROGRAM = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
+LANGUAGES = ("heb", "eng")
+TIMEOUT_SECONDS = 120
 
 # Simple, general rules. This is the baseline that the vision model is compared to.
 DIRECTION_MARKS = re.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069]")
@@ -18,6 +28,47 @@ TOTAL = re.compile(r"סה.{0,2}כ|סך הכל|לתשלום|\btotal\b", re.IGNORE
 TO_PAY = re.compile(r"לתשלום")
 DISCOUNT = re.compile(r"הנח[הות]")
 NOT_AN_ITEM = re.compile(rf"ביניים|{VAT}|מזומן|אשראי|עודף|שולם")
+
+
+class TesseractSetupError(Exception):
+    """Tesseract or one of its languages is not installed."""
+
+
+class TesseractExtractor(Extractor):
+    """Reads the image locally, so there is no cost."""
+
+    def __init__(self):
+        if WINDOWS_PROGRAM.exists():  # the installer does not add it to PATH
+            pytesseract.pytesseract.tesseract_cmd = str(WINDOWS_PROGRAM)
+        try:
+            installed = pytesseract.get_languages(config="")
+        except pytesseract.TesseractNotFoundError as error:
+            raise TesseractSetupError(
+                f"Tesseract לא מותקן. יש להתקין אותו ב-{WINDOWS_PROGRAM.parent}."
+            ) from error
+        missing = [language for language in LANGUAGES if language not in installed]
+        if missing:
+            raise TesseractSetupError(
+                f"ב-Tesseract חסרה חבילת השפה: {', '.join(missing)}. "
+                "יש להוסיף אותה לתיקייה tessdata."
+            )
+
+    def extract(self, image: Path) -> Extraction:
+        start = time.perf_counter()
+        try:
+            with Image.open(image) as source:
+                img = ImageOps.exif_transpose(source).convert("RGB")
+        except (OSError, Image.DecompressionBombError) as error:
+            raise ExtractionError("לא ניתן לפתוח את התמונה") from error
+        try:
+            # psm 6 keeps a product and its price, far apart in the row, on one line.
+            text = pytesseract.image_to_string(
+                img, lang="+".join(LANGUAGES), config="--psm 6", timeout=TIMEOUT_SECONDS
+            )
+        except RuntimeError as error:  # also covers TesseractError and a timeout
+            raise ExtractionError("Tesseract לא הצליח לקרוא את התמונה") from error
+        receipt = parse_text(text, image.stem)
+        return Extraction(receipt=receipt, seconds=time.perf_counter() - start, cost_usd=0)
 
 
 def parse_text(text: str, id: str) -> Receipt:
