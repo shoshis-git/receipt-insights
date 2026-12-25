@@ -31,8 +31,8 @@ Transcribe this Israeli receipt. The text is mostly in Hebrew.
 - Black rectangles hide personal details. Ignore them.
 - Amounts are integers in agorot: 14.20 shekels is 1420. Refunds are negative.
 - date: dates on the receipt are day first. Return YYYY-MM-DD.
-- items: one entry per purchased product, in the printed order. Return an empty
-  list if the receipt does not list its products.
+- items: one entry per purchased product or service, in the printed order. Return an
+  empty list if the receipt does not list what was purchased.
 - name: as printed, in Hebrew. If it is unreadable, use "לא קריא" and set qty to null.
 - qty: the number of units, or the weight for a product sold by weight. Use 1 if the
   line prints no quantity.
