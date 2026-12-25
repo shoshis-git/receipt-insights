@@ -39,7 +39,8 @@ Transcribe this Israeli receipt. The text is mostly in Hebrew.
 - item total_agorot: the price of the whole line, before discounts.
 - discount_agorot: the sum of all discounts as a positive number, 0 if there are none.
 - total_agorot: the final amount to pay.
-- category: the best match for the product, "אחר" if none fits.
+- category: the best match for the item, "אחר" if none fits.
+  Use "שירותים" for subscriptions and services that are not a product.
 """
 
 

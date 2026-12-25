@@ -76,6 +76,13 @@ def test_requested_schema_lists_every_category(fake_client, redacted_png):
     ]
 
 
+def test_prompt_explains_the_services_category(fake_client, redacted_png):
+    VlmExtractor(fake_client, "m").extract(redacted_png)
+    prompt = " ".join(fake_client.requests[0].contents[1].split())
+    assert "best match for the item" in prompt
+    assert 'Use "שירותים" for subscriptions and services that are not a product.' in prompt
+
+
 def test_uses_the_given_model(fake_client, redacted_png):
     VlmExtractor(fake_client, "m").extract(redacted_png)
     assert fake_client.requests[0].model == "m"
