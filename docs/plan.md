@@ -79,7 +79,7 @@ def test_item_values_are_required():
 ```
 
 - [x] לממש ב-pydantic, להריץ `pytest tests/test_models.py`, ולבצע את ה-commits שבטבלה.
-- [ ] לצלם 10 קבלות ל-`data/raw/`, ולתייג אותן ב-`data/labels/<id>.json`.
+- [x] לצלם 10 קבלות ל-`data/raw/`, ולתייג אותן ב-`data/labels/<id>.json`.
 
 ## משימה 2: הכנת תמונה והשחרה
 
