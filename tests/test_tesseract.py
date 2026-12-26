@@ -21,7 +21,7 @@ def test_parse_simple_receipt():
     assert (r.store, r.date, r.total_agorot) == ("מכולת השכונה", date(2026, 12, 1), 1600)
     assert [i.total_agorot for i in r.items] == [710, 890]
     assert [i.name for i in r.items] == ["חלב", "לחם"]
-    assert {i.category for i in r.items} == {"אחר"}
+    assert {(i.qty, i.category) for i in r.items} == {(1, "אחר")}
     assert r.id == "r1"
 
 
@@ -113,12 +113,34 @@ def test_discounts_are_summed(amount):
         ("חלב 2 x 7.10 14.20", 2),
         ("חלב 7.10 * 2 14.20", 2),
         ("חלב 0.355 X 40.00 14.20", 0.355),
-        ("חלב 14.20", None),
     ],
 )
-def test_quantity_is_read_only_when_printed_clearly(line, qty):
+def test_printed_quantity_is_read(line, qty):
     (item,) = parse_text(line, "r1").items
     assert (item.name, item.qty, item.total_agorot) == ("חלב", qty, 1420)
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["חלב 14.20", "* חלב 14.20", "חלב * 14.20", "חלב 14.20 *", "* 7290000000000 חלב 14.20"],
+)
+def test_quantity_is_one_when_the_line_prints_none(line):
+    (item,) = parse_text(line, "r1").items
+    assert (item.qty, item.total_agorot) == (1, 1420)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "חלב 7.10 x 2.00 14.20",  # either side could be the price
+        "חלב ? x 7.10 14.20",
+        "חלב x 7.10 14.20",
+        "חלב 7.10 x ? 14.20",
+    ],
+)
+def test_unclear_printed_quantity_stays_empty(line):
+    (item,) = parse_text(line, "r1").items
+    assert (item.qty, item.total_agorot) == (None, 1420)
 
 
 def test_barcode_is_not_part_of_the_name():

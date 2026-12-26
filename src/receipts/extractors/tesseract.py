@@ -20,6 +20,10 @@ AMOUNT = re.compile(
     r"(?<![\d.,/])(-?)\s?₪?\s?(\d{1,3}(?:,\d{3})+\.\d{2}|\d+[.,]\d{2})(?![\d.,/%])\s?₪?(-?)"
 )
 QTY_TIMES_PRICE = re.compile(r"(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)")
+# The same pattern with one side unreadable: "7.10 x ? 14.20" or "? x 7.10 14.20".
+UNCLEAR_QTY = re.compile(
+    r"\d\s*[xX×*]\s.*\d|(?<![^\W_])[xX×*]\s*\d+\.\d{2}\s.*\d[.,]\d{2}"
+)
 BARCODE = re.compile(r"\d{7,}")
 WORD = re.compile(r"[^\W\d_]{2,}")
 
@@ -126,10 +130,13 @@ def _first_date(text: str) -> date | None:
 
 
 def _qty(line: str) -> float | None:
-    """Read "2 x 7.10" in either order. The price is the side with two decimals."""
+    """Read "2 x 7.10" in either order. The price is the side with two decimals.
+
+    A line without this pattern is one unit. An unclear pattern gives None.
+    """
     match = QTY_TIMES_PRICE.search(line)
     if match is None:
-        return None
+        return None if UNCLEAR_QTY.search(line) else 1
     not_prices = [n for n in match.groups() if not re.fullmatch(r"\d+\.\d{2}", n)]
     return float(not_prices[0]) if len(not_prices) == 1 else None
 

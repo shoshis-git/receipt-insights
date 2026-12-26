@@ -142,7 +142,7 @@ def test_tesseract_method_saves_separately_without_calling_the_service(
     assert saved("r1").receipt.items[0].category == "מזון"
     assert fake_client.calls == 1
     out = capsys.readouterr().out
-    assert "r1: לבדיקה (missing_field)" in out
+    assert "r1: תקינה" in out
     assert "עלות מצטברת" not in out
 
 
