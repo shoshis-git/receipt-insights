@@ -32,7 +32,8 @@
 | 3 | `feat/self-checks` | `feat: check totals and missing fields` · `feat: flag bad dates and duplicates` |
 | 4 | `feat/vlm-extractor` | `feat: add extractor interface` · `feat: extract receipts with vision model` · `feat: retry and report failed extractions` |
 | 5 | `feat/tesseract-baseline` | `feat: parse receipt text` · `feat: add tesseract extractor` |
-| 6 | `feat/evaluation` | `feat: score extraction accuracy` · `docs: add accuracy report` |
+| 6 | `feat/evaluation` | `feat: score extraction accuracy` |
+| 6, הדוח | `docs/accuracy-report` | `docs: add accuracy report` |
 | 7 | `feat/insights` | `feat: store receipts in sqlite` · `feat: compute spending insights` · `feat: phrase insights with number guard` |
 | 8 | `feat/streamlit-app` | `feat: add upload and redaction screen` · `feat: add review screen` · `feat: add insights dashboard` |
 | 9 | `feat/demo` | `feat: add demo mode` · `docs: write readme` |
@@ -259,7 +260,11 @@ def test_false_alarms_is_share_of_correct_receipts_flagged(two_correct, labels):
 ```
 
 - [x] לממש לפי ההגדרות שלמעלה.
+
+הצעדים הבאים ייעשו בענף `docs/accuracy-report`, כשיהיו 20 קבלות בדיקה. בינתיים ממשיכים למשימה 7.
+
 - [ ] לצלם ולתייג את 20 קבלות הבדיקה (t1 עד t20), ולקבע את החלוקה ב-`data/split.json` לפני ההרצה הסופית.
+- [ ] למחוק תוצאות קודמות של קבלות t מ-`data/results/vlm/` ומ-`data/results/tesseract/`, כדי שתוצאה ישנה לא תיספר במקום חילוץ שנכשל.
 - [ ] להריץ את שתי השיטות על 20 קבלות הבדיקה, ולכתוב ב-`reports/accuracy.md` טבלה, עלות, זמן וחמישה כישלונות מוסברים, וגם כמה קבלות היו בכל קבוצה וכמה מהן נוצרו במחשב. לבצע את ה-commits שבטבלה.
 
 **תוצר שאפשר להראות:** טבלת השוואה בין השיטות.
