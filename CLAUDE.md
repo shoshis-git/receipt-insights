@@ -57,7 +57,7 @@ src/receipts/
 app.py             ממשק Streamlit
 tests/             בדיקות
 demo/              קבלות לדוגמה, מותר לפרסום
-data/              קבלות אמיתיות, לא ב-Git
+data/              קבלות הפיתוח והבדיקה, לא ב-Git
 reports/           דוח הדיוק
 ```
 

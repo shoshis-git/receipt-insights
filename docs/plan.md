@@ -194,7 +194,7 @@ def test_invalid_json_raises_extraction_error(fake_client, redacted_png):
 - [x] לממש: ניסיון חוזר אחד, ואז `ExtractionError`. ההנחיה למודל דורשת JSON לפי מבנה `Receipt`, ו-`null` לכל ערך לא קריא. לבצע את ה-commits שבטבלה.
 - [x] להריץ על 10 הקבלות, ולשמור את התוצאות ב-`data/results/vlm/`.
 
-**תוצר שאפשר להראות:** טבלה מ-10 קבלות אמיתיות.
+**תוצר שאפשר להראות:** טבלה מ-11 קבלות פיתוח, מהן 4 שנוצרו במחשב.
 
 ## משימה 5: קו בסיס עם Tesseract
 
