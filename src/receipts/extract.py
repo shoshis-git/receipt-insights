@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from receipts.checks import check
-from receipts.extractors.base import Extraction, ExtractionError, Extractor
+from receipts.extractors.base import RESULTS_DIR, Extraction, ExtractionError, Extractor
 from receipts.extractors.costs import (
     BUDGET_USD,
     BudgetExceededError,
@@ -21,8 +21,8 @@ from receipts.extractors.vlm import (
     create_client,
 )
 from receipts.models import Receipt
+from receipts.split import GROUPS, SplitError, load_split
 
-RESULTS_DIR = Path("data/results")
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png"}
 
 
@@ -31,7 +31,10 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(prog="python -m receipts.extract")
     parser.add_argument("ids", nargs="*", help="receipt ids, such as r1")
-    parser.add_argument("--all", action="store_true", help="every redacted receipt")
+    parser.add_argument("--all", action="store_true", help="every redacted receipt in the split")
+    parser.add_argument(
+        "--split", choices=GROUPS, default="dev", help="test must be asked for explicitly"
+    )
     parser.add_argument("--method", choices=["vlm", "tesseract"], default="vlm")
     parser.add_argument("--model", help=f"for vlm only, {DEFAULT_MODEL} by default")
     args = parser.parse_args(argv)
@@ -41,9 +44,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--model is only for --method vlm")
 
     images = _redacted_images()
-    ids = list(images) if args.all else list(dict.fromkeys(args.ids))
+    try:
+        ids = _choose_ids(list(images) if args.all else args.ids, args.split, args.all)
+    except SplitError as error:
+        print(error)
+        return 1
     if not ids:
-        print(f"אין תמונות ב-{REDACTED_DIR.as_posix()}")
+        print(f"אין תמונות של קבוצת {args.split} ב-{REDACTED_DIR.as_posix()}")
         return 1
     try:
         extractor = _create_extractor(args.method, args.model or DEFAULT_MODEL)
@@ -72,6 +79,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.method == "vlm":
         print(f"עלות מצטברת: {CostLedger().spent_usd():.4f}$ מתוך {BUDGET_USD:.2f}$")
     return 1 if failed else 0
+
+
+def _choose_ids(ids: list[str], group: str, skip_others: bool) -> list[str]:
+    """Keep the test receipts out of a run that did not ask for them."""
+    split = load_split()
+    split.require_listed(ids)
+    in_group = [id for id in dict.fromkeys(ids) if id in split.group(group)]
+    others = [id for id in ids if id not in in_group]
+    if others and not skip_others:
+        other_group = next(name for name in GROUPS if name != group)
+        raise SplitError(
+            f"שייכות לקבוצת {other_group}: {', '.join(others)}. "
+            f"כדי להריץ אותן יש להוסיף --split {other_group}."
+        )
+    return in_group
 
 
 def _create_extractor(method: str, model: str) -> Extractor:

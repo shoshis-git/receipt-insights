@@ -9,7 +9,7 @@
 
 ## מצב נוכחי
 
-משימות 1 עד 5 הושלמו. הבאה בתור: משימה 6.
+משימות 1 עד 5 הושלמו. הקוד של משימה 6 הושלם, ונשארו בה קבלות הבדיקה, ההרצה הסופית והדוח.
 
 ## כללים שאסור להפר
 
@@ -50,6 +50,7 @@ src/receipts/
   extractors/      base, vlm, costs, tesseract
   extract.py       פקודת החילוץ
   prices.json      מחירי המודלים
+  split.py         חלוקה לפיתוח ולבדיקה
   evaluate.py      מדידת דיוק
   storage.py       SQLite
   insights.py      חישוב תובנות
@@ -72,8 +73,9 @@ python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[dev]"
 pytest
-python -m receipts.extract r1    # או --all. קריאה בתשלום
+python -m receipts.extract r1    # או --all, רק קבלות הפיתוח. קריאה בתשלום
 python -m receipts.extract r1 --method tesseract    # מקומי, בלי עלות
+python -m receipts.evaluate --split dev    # טבלת דיוק מתוצאות שמורות
 streamlit run app.py
 ```
 

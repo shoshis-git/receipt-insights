@@ -5,6 +5,8 @@ from pydantic import BaseModel
 
 from receipts.models import Receipt
 
+RESULTS_DIR = Path("data/results")  # one folder per method
+
 
 class ExtractionError(Exception):
     """A receipt could not be read. The message is safe to show to the user."""

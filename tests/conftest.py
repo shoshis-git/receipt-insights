@@ -77,6 +77,12 @@ def fake_tesseract(monkeypatch):
     return fake
 
 
+def write_split(**groups):
+    path = Path("data/split.json")
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(groups), encoding="utf-8")
+
+
 @pytest.fixture
 def project(tmp_path, monkeypatch):
     """An empty project folder, so that no test touches the real data/ or .env."""
@@ -86,6 +92,7 @@ def project(tmp_path, monkeypatch):
     monkeypatch.setattr(costs, "PRICES_PATH", prices)
     monkeypatch.setattr(vlm, "RETRY_DELAY_SECONDS", 0, raising=False)
     monkeypatch.chdir(tmp_path)
+    write_split(dev=["r1", "r2", "r3", "r10"], test=["t1", "t2"], synthetic=["r2"])
     return tmp_path
 
 
