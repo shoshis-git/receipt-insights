@@ -17,7 +17,8 @@
 - קטגוריות: מזון, ניקיון, בית, ביגוד, תחבורה, שירותים (מנויים ושירותים שאינם מוצר), אחר.
 - לשירות החיצוני נשלחים רק קבצים מתוך `data/redacted/`.
 - `data/` ומפתח השירות (`.env`) לא נכנסים ל-GitHub.
-- 20 קבלות לפיתוח ו-40 לבדיקה סופית. לא מכוונים את המערכת לפי ה-40.
+- פיתוח: 11 קבלות: 4 מצולמות, 3 PDF ו-4 שנוצרו במחשב.
+- בדיקה סופית: 20 קבלות נייר אמיתיות שצולמו (t1 עד t20). קבלות שנוצרו במחשב לא נכללות בה, ולא מכוונים את המערכת לפיה.
 - הקוד רץ ב-Windows, בלי כרטיס גרפי.
 
 ## ענפים ו-commits
@@ -79,7 +80,7 @@ def test_item_values_are_required():
 ```
 
 - [x] לממש ב-pydantic, להריץ `pytest tests/test_models.py`, ולבצע את ה-commits שבטבלה.
-- [ ] לצלם 10 קבלות ל-`data/raw/`, ולתייג אותן ב-`data/labels/<id>.json`.
+- [x] לצלם 10 קבלות ל-`data/raw/`, ולתייג אותן ב-`data/labels/<id>.json`.
 
 ## משימה 2: הכנת תמונה והשחרה
 
@@ -193,16 +194,24 @@ def test_invalid_json_raises_extraction_error(fake_client, redacted_png):
 - [x] לממש: ניסיון חוזר אחד, ואז `ExtractionError`. ההנחיה למודל דורשת JSON לפי מבנה `Receipt`, ו-`null` לכל ערך לא קריא. לבצע את ה-commits שבטבלה.
 - [x] להריץ על 10 הקבלות, ולשמור את התוצאות ב-`data/results/vlm/`.
 
-**תוצר שאפשר להראות:** טבלה מ-10 קבלות אמיתיות.
+**תוצר שאפשר להראות:** טבלה מ-11 קבלות פיתוח, מהן 4 שנוצרו במחשב.
 
 ## משימה 5: קו בסיס עם Tesseract
 
-**קבצים:** `src/receipts/extractors/tesseract.py`, `tests/test_tesseract.py`
+**קבצים:** `src/receipts/extractors/tesseract.py`, `src/receipts/extract.py`, `tests/test_tesseract.py`, `tests/test_extract.py`, `tests/conftest.py`
 
-**מספק:** `parse_text(text: str, id: str) -> Receipt`; `TesseractExtractor.extract(image: Path) -> Extraction`
+**מספק:** `parse_text(text: str, id: str) -> Receipt`; `TesseractExtractor.extract(image: Path) -> Extraction`; האפשרות `--method vlm|tesseract` בפקודה `python -m receipts.extract`
 
-- [ ] להתקין Tesseract עם חבילת השפה `heb`, ולוודא ש-`tesseract --list-langs` מציג אותה.
-- [ ] לכתוב בדיקה שנכשלת:
+**החלטות:**
+
+- **קלט ופלט:** אותן תמונות מ-`data/redacted/`, בשפות `heb+eng` ועם `cost_usd=0`. התוצאות נשמרות ב-`data/results/tesseract/`.
+- **כללים:** פשוטים וכלליים, בלי התאמה לקבלה מסוימת, כדי שההשוואה תהיה הוגנת.
+- **ערך שלא זוהה:** נשאר `null`.
+- **כמות:** אותו כלל כמו במודל ובתיוגים. אין בשורה תבנית של כמות x מחיר: `qty=1`. יש תבנית כזו, אבל אי אפשר לדעת מה הכמות: `qty=None`.
+- **התקנה חסרה:** אם Tesseract, `heb` או `eng` חסרים, מוצגת הודעה ברורה. הבדיקות לא תלויות בהתקנה.
+
+- [x] להתקין Tesseract עם חבילת השפה `heb`, ולוודא ש-`tesseract --list-langs` מציג אותה.
+- [x] לכתוב בדיקה שנכשלת:
 
 ```python
 def test_parse_simple_receipt():
@@ -211,13 +220,21 @@ def test_parse_simple_receipt():
     assert [i.total_agorot for i in r.items] == [710, 890]
 ```
 
-- [ ] לממש עם ביטויים רגולריים. כל הפריטים מקבלים קטגוריה "אחר". להריץ את הבדיקה ולבצע את ה-commits שבטבלה.
+- [x] לממש עם ביטויים רגולריים. כל הפריטים מקבלים קטגוריה "אחר". להריץ את הבדיקה ולבצע את ה-commits שבטבלה.
 
 ## משימה 6: מדידת דיוק
 
 **קבצים:** `src/receipts/evaluate.py`, `tests/test_evaluate.py`, `reports/accuracy.md`
 
-**מספק:** `score(preds: dict[str, Receipt | None], labels: dict[str, Receipt], flags: dict[str, list[str]]) -> Scores`, עם השדות `total_acc`, `date_acc`, `store_acc`, `item_precision`, `item_recall`, `category_acc`, `caught_errors`
+**מספק:** `score(preds: dict[str, Receipt | None], labels: dict[str, Receipt], flags: dict[str, list[str]]) -> Scores`, עם השדות `total_acc`, `date_acc`, `store_acc`, `item_precision`, `item_recall`, `category_acc`, `caught_errors`, `false_alarms`
+
+`false_alarms` הוא אחוז הקבלות שנקראו נכון ובכל זאת סומנו לבדיקה. הוא משלים את `caught_errors`: בלעדיו, שיטה שמסמנת כל קבלה הייתה נראית מושלמת. שני המדדים משתמשים באותה הגדרה של קבלה שגויה, וכל קבלה נספרת באחד מהם בלבד.
+
+**קבלה שגויה** היא קבלה שהחילוץ שלה נכשל, או שיש בה טעות בחנות, בתאריך, בסכום הכולל או בפריטים (פריט שהוחמץ, הומצא או נקרא לא נכון). טעות בקטגוריה לא נחשבת, כי היא נמדדת בנפרד ב-`category_acc`.
+
+- **השוואת שמות:** מתעלמים מרווחים, פיסוק וגרשיים, ואז מודדים דמיון (`difflib`). שם נכון אם הדמיון הוא 80% לפחות.
+- **שם חנות:** נכון גם אם שם אחד מוכל בשני כמילים שלמות, למשל בגלל שם סניף.
+- **פריט:** נכון רק אם גם המחיר, גם הכמות וגם השם נכונים.
 
 - [ ] לכתוב בדיקות שנכשלות:
 
@@ -228,11 +245,15 @@ def test_failed_extraction_counts_as_wrong(label):
 def test_caught_errors_is_share_of_wrong_receipts_flagged(two_wrong, labels):
     s = score(two_wrong, labels, {"r1": ["total_mismatch"], "r2": []})
     assert s.caught_errors == 0.5
+
+def test_false_alarms_is_share_of_correct_receipts_flagged(two_correct, labels):
+    s = score(two_correct, labels, {"r1": ["missing_field"], "r2": []})
+    assert s.false_alarms == 0.5
 ```
 
-- [ ] לממש. פריט נחשב נכון כשהמחיר זהה והשם דומה ב-80% לפחות (`difflib`).
-- [ ] לאסוף ולתייג עד 60 קבלות, ולקבע את החלוקה ב-`data/split.json` לפני ההרצה הסופית.
-- [ ] להריץ את שתי השיטות על 40 קבלות הבדיקה, ולכתוב ב-`reports/accuracy.md` טבלה, עלות, זמן וחמישה כישלונות מוסברים. לבצע את ה-commits שבטבלה.
+- [ ] לממש לפי ההגדרות שלמעלה.
+- [ ] לצלם ולתייג את 20 קבלות הבדיקה (t1 עד t20), ולקבע את החלוקה ב-`data/split.json` לפני ההרצה הסופית.
+- [ ] להריץ את שתי השיטות על 20 קבלות הבדיקה, ולכתוב ב-`reports/accuracy.md` טבלה, עלות, זמן וחמישה כישלונות מוסברים, וגם כמה קבלות היו בכל קבוצה וכמה מהן נוצרו במחשב. לבצע את ה-commits שבטבלה.
 
 **תוצר שאפשר להראות:** טבלת השוואה בין השיטות.
 
@@ -307,7 +328,7 @@ def test_generic_item_is_excluded_from_price_insights(receipts_with_all_kinds, n
 
 - [ ] ליצור ב-`demo/` עשר קבלות לדוגמה עם חנויות בדויות ותוצאות שמורות.
 - [ ] להוסיף מצב הדגמה: `DEMO=1` טוען את `demo/`, ומסתיר את ההעלאה ואת השימוש בשירות. לבדוק ב-`AppTest` שאין בו רכיב העלאה.
-- [ ] לכתוב `README.md`: הבעיה, תמונת מסך, טבלת הדיוק, ההחלטות והמגבלות.
+- [ ] לכתוב `README.md`: הבעיה, תמונת מסך, טבלת הדיוק, כמה קבלות היו בכל קבוצה וכמה מהן נוצרו במחשב, ההחלטות והמגבלות.
 - [ ] לוודא ש-`git ls-files data .env` לא מחזיר דבר, ואז להעלות ל-GitHub ולפרסם את ההדגמה.
 - [ ] לצלם סרטון הדגמה קצר.
 
