@@ -225,7 +225,9 @@ def test_parse_simple_receipt():
 
 **קבצים:** `src/receipts/evaluate.py`, `tests/test_evaluate.py`, `reports/accuracy.md`
 
-**מספק:** `score(preds: dict[str, Receipt | None], labels: dict[str, Receipt], flags: dict[str, list[str]]) -> Scores`, עם השדות `total_acc`, `date_acc`, `store_acc`, `item_precision`, `item_recall`, `category_acc`, `caught_errors`
+**מספק:** `score(preds: dict[str, Receipt | None], labels: dict[str, Receipt], flags: dict[str, list[str]]) -> Scores`, עם השדות `total_acc`, `date_acc`, `store_acc`, `item_precision`, `item_recall`, `category_acc`, `caught_errors`, `false_alarms`
+
+`false_alarms` הוא אחוז הקבלות שנקראו נכון ובכל זאת סומנו לבדיקה. הוא משלים את `caught_errors`: בלעדיו, שיטה שמסמנת כל קבלה הייתה נראית מושלמת. שני המדדים משתמשים באותה הגדרה של קבלה שגויה, וכל קבלה נספרת באחד מהם בלבד.
 
 - [ ] לכתוב בדיקות שנכשלות:
 
@@ -236,6 +238,10 @@ def test_failed_extraction_counts_as_wrong(label):
 def test_caught_errors_is_share_of_wrong_receipts_flagged(two_wrong, labels):
     s = score(two_wrong, labels, {"r1": ["total_mismatch"], "r2": []})
     assert s.caught_errors == 0.5
+
+def test_false_alarms_is_share_of_correct_receipts_flagged(two_correct, labels):
+    s = score(two_correct, labels, {"r1": ["missing_field"], "r2": []})
+    assert s.false_alarms == 0.5
 ```
 
 - [ ] לממש. פריט נחשב נכון כשהמחיר זהה והשם דומה ב-80% לפחות (`difflib`).
