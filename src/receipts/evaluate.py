@@ -4,11 +4,9 @@ Reads files only and never calls the service. The printed table is meant for
 reports/, so it has no names or amounts from the receipts.
 """
 import argparse
-import re
 import sys
 from dataclasses import dataclass
 from datetime import date
-from difflib import SequenceMatcher
 from pathlib import Path
 from statistics import mean
 
@@ -17,12 +15,12 @@ from pydantic import ValidationError
 from receipts.checks import check
 from receipts.extractors.base import RESULTS_DIR, Extraction
 from receipts.models import Item, Receipt, load_label
+from receipts.names import similarity, words
 from receipts.split import GROUPS, SplitError, load_split
 
 LABELS_DIR = Path("data/labels")
 METHODS = {"vlm": "מודל ראייה-שפה", "tesseract": "Tesseract"}
 MIN_SIMILARITY = 0.8
-QUOTES = re.compile("[\"'`´׳״‘’“”]")
 NOT_RELEVANT = "לא רלוונטי"
 
 MEASURES = {
@@ -112,9 +110,9 @@ def _match_items(preds: list[Item], labels: list[Item]) -> list[tuple[Item, Item
         for t, label in enumerate(labels):
             if (pred.total_agorot, pred.qty) != (label.total_agorot, label.qty):
                 continue
-            similarity = _similarity(pred.name, label.name)
-            if similarity >= MIN_SIMILARITY:
-                candidates.append((-similarity, abs(p - t), p, t))
+            likeness = similarity(pred.name, label.name)
+            if likeness >= MIN_SIMILARITY:
+                candidates.append((-likeness, abs(p - t), p, t))
 
     pairs = []
     used_preds, used_labels = set(), set()
@@ -129,26 +127,15 @@ def _match_items(preds: list[Item], labels: list[Item]) -> list[tuple[Item, Item
 def _same_store(pred: str | None, label: str | None) -> bool:
     if pred is None or label is None:
         return pred is label
-    if _similarity(pred, label) >= MIN_SIMILARITY:
+    if similarity(pred, label) >= MIN_SIMILARITY:
         return True
-    a, b = _words(pred), _words(label)
+    a, b = words(pred), words(label)
     return _contains(a, b) or _contains(b, a)
 
 
-def _contains(words: list[str], part: list[str]) -> bool:
-    starts = range(len(words) - len(part) + 1)
-    return bool(part) and any(words[n : n + len(part)] == part for n in starts)
-
-
-def _similarity(a: str, b: str) -> float:
-    return SequenceMatcher(
-        None, "".join(_words(a)), "".join(_words(b)), autojunk=False
-    ).ratio()
-
-
-def _words(name: str) -> list[str]:
-    """Split into words without punctuation. Quotes are part of a word: סה"כ is one."""
-    return re.findall(r"[^\W_]+", QUOTES.sub("", name).casefold())
+def _contains(whole: list[str], part: list[str]) -> bool:
+    starts = range(len(whole) - len(part) + 1)
+    return bool(part) and any(whole[n : n + len(part)] == part for n in starts)
 
 
 def main(argv: list[str] | None = None) -> int:
