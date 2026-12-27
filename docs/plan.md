@@ -36,7 +36,7 @@
 | 6, הדוח | `docs/accuracy-report` | `docs: add accuracy report` |
 | 7 | `feat/insights` | `feat: store receipts in sqlite` · `feat: compute spending insights` · `feat: phrase insights with number guard` |
 | 8 | `feat/streamlit-app` | `feat: add upload and redaction screen` · `feat: add review screen` · `feat: add insights dashboard` · `feat: edit and delete saved receipts` · `perf: speed up saving and sending receipts` · `docs: mark app as done` |
-| 9 | `feat/demo` | `feat: add demo mode` · `docs: write readme` |
+| 9 | `feat/demo` | `feat: add demo mode` · `docs: write readme` · `docs: describe the use of AI precisely` |
 
 בכל משימה כותבים את הבדיקות והקוד של commit אחד, ורק אז עוברים לבא.
 

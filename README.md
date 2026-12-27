@@ -104,4 +104,4 @@ Community Cloud turns on Streamlit's usage statistics, whatever the settings her
 
 ## How it was built
 
-The code was written with the help of AI tools. The decisions, the testing and the labeling of the receipts are mine.
+The code and its automated tests were written with the help of AI tools. I made the decisions, tested the app by hand, and approved the labels against the paper receipts. Some labels were first drafted with an AI assistant.
