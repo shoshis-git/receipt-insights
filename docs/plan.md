@@ -271,20 +271,42 @@ def test_false_alarms_is_share_of_correct_receipts_flagged(two_correct, labels):
 
 ## משימה 7: שמירה ותובנות
 
-**קבצים:** `src/receipts/storage.py`, `src/receipts/insights.py`, `src/receipts/phrasing.py`, `tests/test_insights.py`
+**קבצים:** `src/receipts/storage.py`, `src/receipts/insights.py`, `src/receipts/phrasing.py`, `src/receipts/names.py`, `tests/test_storage.py`, `tests/test_insights.py`, `tests/test_phrasing.py`
 
-**מספק:** `Store(path)` עם `save(r, flags)`, `approve(id)`, `approved() -> list[Receipt]`, `pending() -> list[tuple[Receipt, list[str]]]`; `Insight(kind: str, text: str, numbers: list[float], receipt_ids: list[str])`; `insights(rs: list[Receipt]) -> list[Insight]`; `phrase(i: Insight, llm) -> str`
+**מספק:** `Store(path)` עם `save(r, flags)`, `approve(id)`, `approved() -> list[Receipt]`, `pending() -> list[tuple[Receipt, list[str]]]`; `Insight(kind: str, text: str, numbers: list[float], receipt_ids: list[str])`; `insights(rs: list[Receipt], today: date) -> list[Insight]`; `phrase(i: Insight, llm=None) -> str`
 
-- [ ] לכתוב בדיקות שנכשלות:
+**שמירה:** בסיס הנתונים נמצא ב-`data/receipts.db`. שמירה חוזרת של קבלה מעדכנת אותה ואת הסימונים שלה, ולא מוסיפה עותק.
+
+**כללי התובנות:**
+
+- **`monthly_change`:** לכל קטגוריה, החודש האחרון שהסתיים לפני `today` לעומת החודש שלפניו. חודש שעוד לא הסתיים לא משתתף, כדי שלא ייראה כירידה. אם אחד משני החודשים ריק, בכלל או בקטגוריה הזו, לא מוצג אחוז שינוי.
+- **`price_increase`:** המחיר ליחידה בשני ימי הקנייה האחרונים של אותו מוצר באותה חנות.
+- **`store_comparison`:** המחיר האחרון ליחידה בכל חנות, הזולה ביותר לעומת היקרה ביותר.
+- **`outlier`:** קבלה מעל פי 2 מהחציון של החנות, כשיש לפחות 3 קבלות. זיכויים לא נכללים בחציון.
+- **שמות:** מנורמלים כמו ב-`evaluate.py` (המודול המשותף `names.py`), אבל אחרי הנרמול נדרשת זהות מלאה. דמיון של 80% היה מאחד מוצרים שונים, כמו חלב 1% וחלב 3%.
+- **פריט ללא מחיר** (`total_agorot=None`): לא משתתף בחישובי התובנות.
+- **פריט ללא כמות** (`qty=None`): לא משתתף ב-`price_increase` וב-`store_comparison`, כי אי אפשר לחשב לו מחיר ליחידה.
+- **פריטים בשם "כללי", "פריט כללי" או "לא קריא":** לא משתתפים בשניהם, כי השם לא מזהה מוצר, אבל כן נכללים ב-`monthly_change`.
+
+**ניסוח:** ברירת המחדל היא התבנית הקבועה, ונתוני הוצאות לא נשלחים לשירות. ניסוח במודל הוא אופציונלי וכבוי, ופועל רק כשמעבירים `llm` ל-`phrase`. אם הופיע בתשובה מספר שלא חושב, מוצגת התבנית.
+
+**מגבלות ידועות:**
+
+- השינוי החודשי מחושב ממחירי הפריטים לפני הנחות, כי ההנחה רשומה על הקבלה כולה ולא על קטגוריה. קבלה בלי פירוט פריטים לא נכללת בו.
+- הגנת המספרים בניסוח מזהה ספרות, אבל לא מספרים במילים ("שלושים אחוז") ולא היפוך כיוון ("ירידה" במקום "עלייה"). זה חשוב רק אם יופעל ניסוח במודל.
+
+- [x] לכתוב בדיקות שנכשלות:
 
 ```python
+T = date(2027, 1, 15)
+
 def test_monthly_change(nov_100_dec_130):
-    i = next(x for x in insights(nov_100_dec_130) if x.kind == "monthly_change")
+    i = next(x for x in insights(nov_100_dec_130, T) if x.kind == "monthly_change")
     assert i.numbers == [30]
     assert set(i.receipt_ids) == {"nov", "dec"}
 
 def test_no_change_without_previous_month(only_december):
-    assert all(x.kind != "monthly_change" for x in insights(only_december))
+    assert all(x.kind != "monthly_change" for x in insights(only_december, T))
 
 def test_flagged_receipt_excluded_until_approved(store, receipt):
     store.save(receipt, ["total_mismatch"])
@@ -295,22 +317,22 @@ def test_flagged_receipt_excluded_until_approved(store, receipt):
 def test_invented_number_falls_back_to_template(insight_30):
     assert phrase(insight_30, llm=lambda _: "עלייה של 45%") == insight_30.text
 
-def test_unpriced_item_does_not_change_insights(receipts_with_all_kinds):
-    expected = insights(receipts_with_all_kinds)
+def test_unpriced_item_does_not_change_insights(receipts_with_all_kinds, T):
+    expected = insights(receipts_with_all_kinds, T)
     assert {x.kind for x in expected} == {
         "monthly_change", "price_increase", "store_comparison", "outlier"}
     with_unpriced = [
         r.model_copy(update={"items": r.items + [
             r.items[0].model_copy(update={"total_agorot": None})]})
         for r in receipts_with_all_kinds]
-    assert insights(with_unpriced) == expected
+    assert insights(with_unpriced, T) == expected
 
-def test_item_without_qty_is_excluded_from_price_insights(receipts_with_all_kinds):
+def test_item_without_qty_is_excluded_from_price_insights(receipts_with_all_kinds, T):
     without_qty = [
         r.model_copy(update={"items": [
             i.model_copy(update={"qty": None}) for i in r.items]})
         for r in receipts_with_all_kinds]
-    assert {x.kind for x in insights(without_qty)} == {"monthly_change", "outlier"}
+    assert {x.kind for x in insights(without_qty, T)} == {"monthly_change", "outlier"}
 
 @pytest.mark.parametrize("name", ["כללי", "פריט כללי"])
 def test_generic_item_is_excluded_from_price_insights(receipts_with_all_kinds, name):
@@ -318,11 +340,11 @@ def test_generic_item_is_excluded_from_price_insights(receipts_with_all_kinds, n
         r.model_copy(update={"items": [
             i.model_copy(update={"name": name}) for i in r.items]})
         for r in receipts_with_all_kinds]
-    assert {x.kind for x in insights(generic)} == {"monthly_change", "outlier"}
+    assert {x.kind for x in insights(generic, T)} == {"monthly_change", "outlier"}
 ```
 
-- [ ] לממש ארבעה סוגים: `monthly_change`, `price_increase` לאותו מוצר באותה חנות, `store_comparison`, ו-`outlier`. קבלה חריגה היא מעל פי 2 מהחציון של החנות, כשיש לפחות 3 קבלות. פריט ללא מחיר (`total_agorot=None`) אינו משתתף בחישובי התובנות. פריט ללא כמות (`qty=None`) אינו משתתף ב-`price_increase` וב-`store_comparison`, כי אי אפשר לחשב לו מחיר ליחידה. גם פריטים בשם "כללי" או "פריט כללי" אינם משתתפים בשניהם, כי השם לא מזהה מוצר, אבל הם כן נכללים ב-`monthly_change`.
-- [ ] להריץ `pytest tests/test_insights.py`, ולבצע את ה-commits שבטבלה.
+- [x] לממש את ארבעת הסוגים לפי הכללים שלמעלה.
+- [x] להריץ `pytest`, ולבצע את ה-commits שבטבלה.
 
 ## משימה 8: ממשק
 
