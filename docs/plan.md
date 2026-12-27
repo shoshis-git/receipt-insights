@@ -32,7 +32,8 @@
 | 3 | `feat/self-checks` | `feat: check totals and missing fields` · `feat: flag bad dates and duplicates` |
 | 4 | `feat/vlm-extractor` | `feat: add extractor interface` · `feat: extract receipts with vision model` · `feat: retry and report failed extractions` |
 | 5 | `feat/tesseract-baseline` | `feat: parse receipt text` · `feat: add tesseract extractor` |
-| 6 | `feat/evaluation` | `feat: score extraction accuracy` · `docs: add accuracy report` |
+| 6 | `feat/evaluation` | `feat: score extraction accuracy` |
+| 6, הדוח | `docs/accuracy-report` | `docs: add accuracy report` |
 | 7 | `feat/insights` | `feat: store receipts in sqlite` · `feat: compute spending insights` · `feat: phrase insights with number guard` |
 | 8 | `feat/streamlit-app` | `feat: add upload and redaction screen` · `feat: add review screen` · `feat: add insights dashboard` |
 | 9 | `feat/demo` | `feat: add demo mode` · `docs: write readme` |
@@ -224,9 +225,9 @@ def test_parse_simple_receipt():
 
 ## משימה 6: מדידת דיוק
 
-**קבצים:** `src/receipts/evaluate.py`, `tests/test_evaluate.py`, `reports/accuracy.md`
+**קבצים:** `src/receipts/evaluate.py`, `src/receipts/split.py`, `src/receipts/extract.py`, `tests/test_evaluate.py`, `tests/test_split.py`, `tests/test_extract.py`, `reports/accuracy.md`
 
-**מספק:** `score(preds: dict[str, Receipt | None], labels: dict[str, Receipt], flags: dict[str, list[str]]) -> Scores`, עם השדות `total_acc`, `date_acc`, `store_acc`, `item_precision`, `item_recall`, `category_acc`, `caught_errors`, `false_alarms`
+**מספק:** `score(preds: dict[str, Receipt | None], labels: dict[str, Receipt], flags: dict[str, list[str]]) -> Scores`, עם השדות `total_acc`, `date_acc`, `store_acc`, `item_precision`, `item_recall`, `category_acc`, `caught_errors`, `false_alarms`; הפקודה `python -m receipts.evaluate --split dev|test`; האפשרות `--split` בפקודה `python -m receipts.extract`
 
 `false_alarms` הוא אחוז הקבלות שנקראו נכון ובכל זאת סומנו לבדיקה. הוא משלים את `caught_errors`: בלעדיו, שיטה שמסמנת כל קבלה הייתה נראית מושלמת. שני המדדים משתמשים באותה הגדרה של קבלה שגויה, וכל קבלה נספרת באחד מהם בלבד.
 
@@ -235,8 +236,15 @@ def test_parse_simple_receipt():
 - **השוואת שמות:** מתעלמים מרווחים, פיסוק וגרשיים, ואז מודדים דמיון (`difflib`). שם נכון אם הדמיון הוא 80% לפחות.
 - **שם חנות:** נכון גם אם שם אחד מוכל בשני כמילים שלמות, למשל בגלל שם סניף.
 - **פריט:** נכון רק אם גם המחיר, גם הכמות וגם השם נכונים.
+- **חילוץ שחסר או נכשל:** שגוי בכל המדדים. הוא לא נחשב טעות שנתפסה, כי הבדיקה העצמית לא ראתה אותו, והטבלה מציגה כמה כאלה היו.
+- **`category_acc`:** נמדד רק על פריטים שנקראו נכון.
+- **מדד שאין לו על מה להימדד:** מוצג "לא רלוונטי", לא 0 ולא 100%.
 
-- [ ] לכתוב בדיקות שנכשלות:
+**חלוקת הקבלות:** `data/split.json` מכיל את הרשימות `dev`, `test` ו-`synthetic` (קבלות שנוצרו במחשב, רק ב-`dev`). קבלה שלא מופיעה בו גורמת לשגיאה. `extract --all` מריץ רק את `dev`, וקבלות `test` רצות רק עם `--split test`.
+
+**הטבלה:** נוצרת מתוצאות שמורות, בלי קריאה לשירות, ולא כוללת שמות או סכומים מהקבלות.
+
+- [x] לכתוב בדיקות שנכשלות:
 
 ```python
 def test_failed_extraction_counts_as_wrong(label):
@@ -251,8 +259,12 @@ def test_false_alarms_is_share_of_correct_receipts_flagged(two_correct, labels):
     assert s.false_alarms == 0.5
 ```
 
-- [ ] לממש לפי ההגדרות שלמעלה.
+- [x] לממש לפי ההגדרות שלמעלה.
+
+הצעדים הבאים ייעשו בענף `docs/accuracy-report`, כשיהיו 20 קבלות בדיקה. בינתיים ממשיכים למשימה 7.
+
 - [ ] לצלם ולתייג את 20 קבלות הבדיקה (t1 עד t20), ולקבע את החלוקה ב-`data/split.json` לפני ההרצה הסופית.
+- [ ] למחוק תוצאות קודמות של קבלות t מ-`data/results/vlm/` ומ-`data/results/tesseract/`, כדי שתוצאה ישנה לא תיספר במקום חילוץ שנכשל.
 - [ ] להריץ את שתי השיטות על 20 קבלות הבדיקה, ולכתוב ב-`reports/accuracy.md` טבלה, עלות, זמן וחמישה כישלונות מוסברים, וגם כמה קבלות היו בכל קבוצה וכמה מהן נוצרו במחשב. לבצע את ה-commits שבטבלה.
 
 **תוצר שאפשר להראות:** טבלת השוואה בין השיטות.

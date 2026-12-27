@@ -163,3 +163,39 @@ def test_missing_tesseract_is_a_clear_message(project, fake_tesseract, add_image
 def test_model_is_only_for_the_vlm_method(project, fake_tesseract):
     with pytest.raises(SystemExit):
         extract.main(["r1", "--method", "tesseract", "--model", "m"])
+
+
+def test_all_skips_the_test_receipts(run, fake_client, add_image):
+    add_image("r1.jpg")
+    add_image("t1.jpg")
+    assert run("--all") == 0
+    assert [p.name for p in RESULTS.iterdir()] == ["r1.json"]
+
+
+def test_all_with_split_test_reads_only_the_test_receipts(run, fake_client, add_image):
+    add_image("r1.jpg")
+    add_image("t1.jpg")
+    assert run("--all", "--split", "test") == 0
+    assert [p.name for p in RESULTS.iterdir()] == ["t1.json"]
+
+
+def test_test_receipt_by_name_needs_the_split_option(run, fake_client, add_image, capsys):
+    add_image("r1.jpg")
+    add_image("t1.jpg")
+    assert run("r1", "t1") == 1
+    assert "--split test" in capsys.readouterr().out
+    assert fake_client.calls == 0
+    assert run("t1", "--split", "test") == 0
+    assert fake_client.calls == 1
+
+
+@pytest.mark.parametrize("args", [["r99"], ["--all"]])
+def test_receipt_missing_from_the_split_stops_before_any_call(
+    run, fake_client, add_image, capsys, args
+):
+    add_image("r1.jpg")
+    add_image("r99.jpg")
+    assert run(*args) == 1
+    out = capsys.readouterr().out
+    assert "r99" in out and "split.json" in out
+    assert fake_client.calls == 0
