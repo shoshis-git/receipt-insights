@@ -1,0 +1,59 @@
+import json
+import sqlite3
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+from receipts.models import Receipt
+
+DB_PATH = Path("data/receipts.db")
+
+
+class Store:
+    """Receipts in a local SQLite file. A flagged receipt waits for approval."""
+
+    def __init__(self, path: Path = DB_PATH):
+        self._path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS receipts ("
+                "id TEXT PRIMARY KEY, receipt TEXT NOT NULL, "
+                "flags TEXT NOT NULL, approved INTEGER NOT NULL)"
+            )
+
+    def save(self, r: Receipt, flags: list[str]) -> None:
+        """Add the receipt, or replace the one with the same id and its approval."""
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO receipts VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET "
+                "receipt = excluded.receipt, flags = excluded.flags, "
+                "approved = excluded.approved",
+                (r.id, r.model_dump_json(), json.dumps(flags), not flags),
+            )
+
+    def approve(self, id: str) -> None:
+        with self._connect() as db:
+            changed = db.execute("UPDATE receipts SET approved = 1 WHERE id = ?", (id,))
+            if changed.rowcount == 0:
+                raise KeyError(id)
+
+    def approved(self) -> list[Receipt]:
+        return [receipt for receipt, _ in self._read(approved=True)]
+
+    def pending(self) -> list[tuple[Receipt, list[str]]]:
+        return self._read(approved=False)
+
+    def _read(self, approved: bool) -> list[tuple[Receipt, list[str]]]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT receipt, flags FROM receipts WHERE approved = ? ORDER BY rowid",
+                (approved,),
+            ).fetchall()
+        return [(Receipt.model_validate_json(r), json.loads(flags)) for r, flags in rows]
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        # A connection per action, because Streamlit runs each screen in another thread.
+        with closing(sqlite3.connect(self._path)) as db, db:
+            yield db

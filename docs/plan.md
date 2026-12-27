@@ -271,9 +271,11 @@ def test_false_alarms_is_share_of_correct_receipts_flagged(two_correct, labels):
 
 ## משימה 7: שמירה ותובנות
 
-**קבצים:** `src/receipts/storage.py`, `src/receipts/insights.py`, `src/receipts/phrasing.py`, `tests/test_insights.py`
+**קבצים:** `src/receipts/storage.py`, `src/receipts/insights.py`, `src/receipts/phrasing.py`, `src/receipts/names.py`, `tests/test_storage.py`, `tests/test_insights.py`, `tests/test_phrasing.py`
 
 **מספק:** `Store(path)` עם `save(r, flags)`, `approve(id)`, `approved() -> list[Receipt]`, `pending() -> list[tuple[Receipt, list[str]]]`; `Insight(kind: str, text: str, numbers: list[float], receipt_ids: list[str])`; `insights(rs: list[Receipt]) -> list[Insight]`; `phrase(i: Insight, llm) -> str`
+
+**שמירה:** בסיס הנתונים נמצא ב-`data/receipts.db`. שמירה חוזרת של קבלה מעדכנת אותה ואת הסימונים שלה, ולא מוסיפה עותק.
 
 - [ ] לכתוב בדיקות שנכשלות:
 
