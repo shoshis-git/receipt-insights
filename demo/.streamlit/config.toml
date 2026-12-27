@@ -1,0 +1,4 @@
+# Used only when demo/streamlit_app.py is the entry file. Added to the settings in the
+# root folder, where the address is localhost.
+[server]
+address = "0.0.0.0"

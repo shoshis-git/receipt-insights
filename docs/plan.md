@@ -36,7 +36,7 @@
 | 6, הדוח | `docs/accuracy-report` | `docs: add accuracy report` |
 | 7 | `feat/insights` | `feat: store receipts in sqlite` · `feat: compute spending insights` · `feat: phrase insights with number guard` |
 | 8 | `feat/streamlit-app` | `feat: add upload and redaction screen` · `feat: add review screen` · `feat: add insights dashboard` · `feat: edit and delete saved receipts` · `perf: speed up saving and sending receipts` · `docs: mark app as done` |
-| 9 | `feat/demo` | `feat: add demo mode` · `docs: write readme` |
+| 9 | `feat/demo` | `feat: add demo mode` · `docs: write readme` · `docs: describe the use of AI precisely` · `docs: correct wording about receipt labels` |
 
 בכל משימה כותבים את הבדיקות והקוד של commit אחד, ורק אז עוברים לבא.
 
@@ -374,11 +374,20 @@ def test_generic_item_is_excluded_from_price_insights(receipts_with_all_kinds, n
 
 ## משימה 9: אריזה לתיק העבודות
 
-**קבצים:** `demo/`, `README.md`
+**קבצים:** `demo/` (`generate.py`, `receipts.json`, `images/`, `before.jpg`, `streamlit_app.py`, `requirements.txt`, `.streamlit/config.toml`), `src/receipts/ui/` (`source.py`, `how.py`), `tests/test_demo.py`, `README.md`
 
-- [ ] ליצור ב-`demo/` עשר קבלות לדוגמה עם חנויות בדויות ותוצאות שמורות.
-- [ ] להוסיף מצב הדגמה: `DEMO=1` טוען את `demo/`, ומסתיר את ההעלאה ואת השימוש בשירות. לבדוק ב-`AppTest` שאין בו רכיב העלאה.
-- [ ] לכתוב `README.md`: הבעיה, תמונת מסך, טבלת הדיוק, כמה קבלות היו בכל קבוצה וכמה מהן נוצרו במחשב, ההחלטות והמגבלות.
+כללים:
+
+- כל נתוני ההדגמה בדויים ונוצרים ב-`python demo/generate.py`. התוצאות נכתבו מראש ולא חולצו במודל, וזה כתוב במסך "איך זה עובד".
+- התאריך בהדגמה קבוע: 30.11.2026.
+- לכל מבקר עותק משלו של הנתונים, בזיכרון בלבד. רענון הדף מאפס אותו.
+- בהדגמה מסך ההעלאה והחבילות שהוא צריך לא נטענים כלל.
+- קובץ הכניסה לפריסה הוא `demo/streamlit_app.py`. ההגדרות והתלויות שלידו גוברות על אלה שבשורש, ולכן רק בפריסה הכתובת פתוחה לרשת. הרצה מקומית של ההדגמה: `DEMO=1` עם `app.py`, שנשארת ב-`localhost`.
+
+- [x] ליצור ב-`demo/` עשר קבלות לדוגמה עם חנויות בדויות ותוצאות שמורות.
+- [x] להוסיף מצב הדגמה: `DEMO=1` טוען את `demo/`, ומסתיר את ההעלאה ואת השימוש בשירות. לבדוק ב-`AppTest` שאין בו רכיב העלאה.
+- [x] לכתוב `README.md`: הבעיה, תמונת מסך, ההחלטות, הפרטיות, המגבלות והרצה מקומית. במקום טבלת הדיוק כתוב שהמדידה עוד לא הושלמה.
+- [ ] להוסיף ל-`README.md` את טבלת הדיוק, כמה קבלות היו בכל קבוצה וכמה מהן נוצרו במחשב. ייעשה בענף `docs/accuracy-report`.
 - [ ] לוודא ש-`git ls-files data .env` לא מחזיר דבר, ואז להעלות ל-GitHub ולפרסם את ההדגמה.
 - [ ] לצלם סרטון הדגמה קצר.
 

@@ -15,6 +15,9 @@ class Store:
     def __init__(self, path: Path = DB_PATH):
         self._path = path
         path.parent.mkdir(parents=True, exist_ok=True)
+        self._create_table()
+
+    def _create_table(self) -> None:
         with self._connect() as db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS receipts ("
@@ -64,3 +67,17 @@ class Store:
         # A connection per action, because Streamlit runs each screen in another thread.
         with closing(sqlite3.connect(self._path)) as db, db:
             yield db
+
+
+class SessionStore(Store):
+    """Receipts in memory, for one visitor of the demo. Nothing is written to disk."""
+
+    def __init__(self):
+        # Streamlit runs each screen in another thread, but only one at a time.
+        self._db = sqlite3.connect(":memory:", check_same_thread=False)
+        self._create_table()
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        with self._db:
+            yield self._db

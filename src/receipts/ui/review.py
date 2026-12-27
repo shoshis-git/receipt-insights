@@ -9,8 +9,8 @@ import streamlit as st
 from receipts.checks import MAX_AGE_DAYS, check
 from receipts.models import Item, Receipt
 from receipts.storage import Store
-from receipts.ui.navigation import ALL, REVIEW_PAGE, WAITING
-from receipts.ui.upload import APP_IMAGES_DIR
+from receipts.ui import source
+from receipts.ui.navigation import ALL, NO_DEMO_RECEIPTS, NO_RECEIPTS, REVIEW_PAGE, WAITING
 from receipts.ui.values import (
     parse_money,
     parse_quantity,
@@ -37,11 +37,11 @@ def page() -> None:
         kind, text = notice
         (st.success if kind == "success" else st.warning)(text)
 
-    store = Store()
+    store = source.store()
     pending = dict((receipt.id, flags) for receipt, flags in store.pending())
     receipts = {receipt.id: receipt for receipt in store.all()}
     if not receipts:
-        st.info("עדיין אין קבלות. אפשר להוסיף קבלה במסך העלאה והשחרה.")
+        st.info(NO_DEMO_RECEIPTS if source.is_demo() else NO_RECEIPTS)
         return
     show = st.radio(
         "אילו קבלות להציג", [WAITING, ALL], horizontal=True, key="receipts_shown"
@@ -78,7 +78,7 @@ def page() -> None:
         )
     form, picture = st.columns([3, 2])
     with picture:
-        path = APP_IMAGES_DIR / f"{id}.png"
+        path = source.image_path(id)
         if path.exists():
             st.image(str(path), caption="התמונה המושחרת")
         else:
@@ -112,7 +112,10 @@ def _delete(store: Store, id: str) -> None:
             state["deleting"] = id
             st.rerun()
         return
-    st.warning("למחוק את הקבלה ואת התמונה המושחרת שלה? לא ניתן לשחזר אותן.")
+    if source.is_demo():
+        st.warning("למחוק את הקבלה? רענון הדף יחזיר אותה.")
+    else:
+        st.warning("למחוק את הקבלה ואת התמונה המושחרת שלה? לא ניתן לשחזר אותן.")
     yes, no, _ = st.columns([1, 1, 2])
     if no.button("ביטול", key=f"delete-no-{id}"):
         del state["deleting"]
@@ -120,13 +123,14 @@ def _delete(store: Store, id: str) -> None:
     if yes.button("כן, למחוק", key=f"delete-yes-{id}", type="primary"):
         try:
             # The image goes first, so a failure cannot leave it behind without a record.
-            (APP_IMAGES_DIR / f"{id}.png").unlink(missing_ok=True)
+            source.delete_image(id)
         except OSError:
             st.error("הקבלה לא נמחקה, כי לא ניתן למחוק את התמונה שלה. אפשר לנסות שוב.")
             return
         store.delete(id)
         del state["deleting"]
-        state["review_notice"] = ("success", "הקבלה והתמונה המושחרת שלה נמחקו.")
+        deleted = "הקבלה נמחקה." if source.is_demo() else "הקבלה והתמונה המושחרת שלה נמחקו."
+        state["review_notice"] = ("success", deleted)
         st.rerun()
 
 
@@ -154,7 +158,7 @@ def _edit(store: Store, receipt: Receipt, waiting: bool) -> None:
         _finish("success", "הקבלה אושרה ונכנסה לתובנות.")
 
     # Changes are always checked, so only problems that were shown can be approved.
-    new_flags = check(edited, store.all(), date.today())
+    new_flags = check(edited, store.all(), source.today())
     store.save(edited, new_flags)
     if new_flags:
         found = (
@@ -172,7 +176,7 @@ def _finish(kind: str, text: str) -> None:
     state = st.session_state
     state["review_notice"] = (kind, text)
     version = state["form"]["version"] + 1
-    saved = {receipt.id: receipt for receipt in Store().all()}[state["form"]["id"]]
+    saved = {receipt.id: receipt for receipt in source.store().all()}[state["form"]["id"]]
     state["form"] = {"id": saved.id, "version": version, "rows": len(saved.items)}
     st.rerun()
 

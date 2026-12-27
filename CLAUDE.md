@@ -9,7 +9,7 @@
 
 ## מצב נוכחי
 
-משימות 1 עד 5, 7 ו-8 הושלמו, וגם הקוד של משימה 6. ההרצה על קבלות הבדיקה והדוח ייעשו בענף `docs/accuracy-report` כשיהיו 20 קבלות. לפני ההרצה הסופית מוחקים תוצאות קודמות של t. הבאה בתור: משימה 9.
+משימות 1 עד 5, 7 ו-8 הושלמו, וגם הקוד של משימה 6. ההרצה על קבלות הבדיקה והדוח ייעשו בענף `docs/accuracy-report` כשיהיו 20 קבלות. לפני ההרצה הסופית מוחקים תוצאות קודמות של t. במשימה 9 ההדגמה וה-README מוכנים, ונשארו פרסום ההדגמה וסרטון.
 
 ## כללים שאסור להפר
 
@@ -56,11 +56,11 @@ src/receipts/
   storage.py       SQLite
   insights.py      חישוב תובנות
   phrasing.py      ניסוח תובנות
-  ui/              מסכי הממשק: upload, marking, review, dashboard, navigation, values
+  ui/              מסכי הממשק: upload, marking, review, dashboard, how, navigation, source, values
 app.py             ממשק Streamlit
 .streamlit/        הגדרות: גישה מקומית בלבד, בלי סטטיסטיקות
 tests/             בדיקות
-demo/              קבלות לדוגמה, מותר לפרסום
+demo/              קבלות בדויות, מותר לפרסום, וקובץ הכניסה לפריסה
 data/              קבלות הפיתוח והבדיקה, לא ב-Git
 reports/           דוח הדיוק
 ```
@@ -80,6 +80,8 @@ python -m receipts.extract r1    # או --all, רק קבלות הפיתוח. ק�
 python -m receipts.extract r1 --method tesseract    # מקומי, בלי עלות
 python -m receipts.evaluate --split dev    # טבלת דיוק מתוצאות שמורות
 streamlit run app.py
+$env:DEMO=1; streamlit run app.py    # הדגמה עם נתונים בדויים
+python demo/generate.py    # יצירת נתוני ההדגמה מחדש
 ```
 
 Tesseract דורש התקנה נפרדת עם חבילת השפה `heb`.

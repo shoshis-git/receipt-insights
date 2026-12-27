@@ -1,0 +1,272 @@
+[
+  {
+    "id": "demo-01",
+    "store": "מכולת הדמיון",
+    "date": "2026-09-06",
+    "items": [
+      {
+        "name": "חלב 3%",
+        "qty": 2.0,
+        "total_agorot": 1420,
+        "category": "מזון"
+      },
+      {
+        "name": "לחם אחיד",
+        "qty": 1.0,
+        "total_agorot": 890,
+        "category": "מזון"
+      },
+      {
+        "name": "ביצים",
+        "qty": 1.0,
+        "total_agorot": 1390,
+        "category": "מזון"
+      }
+    ],
+    "discount_agorot": 0,
+    "total_agorot": 3700
+  },
+  {
+    "id": "demo-02",
+    "store": "סופר לדוגמה",
+    "date": "2026-09-14",
+    "items": [
+      {
+        "name": "חלב 3%",
+        "qty": 1.0,
+        "total_agorot": 650,
+        "category": "מזון"
+      },
+      {
+        "name": "תפוחים",
+        "qty": 1.5,
+        "total_agorot": 1335,
+        "category": "מזון"
+      },
+      {
+        "name": "סבון כלים",
+        "qty": 1.0,
+        "total_agorot": 1290,
+        "category": "ניקיון"
+      }
+    ],
+    "discount_agorot": 0,
+    "total_agorot": 3275
+  },
+  {
+    "id": "demo-03",
+    "store": "הבית הבדוי",
+    "date": "2026-09-22",
+    "items": [
+      {
+        "name": "אגרטל",
+        "qty": 1.0,
+        "total_agorot": 5990,
+        "category": "בית"
+      },
+      {
+        "name": "נרות",
+        "qty": 2.0,
+        "total_agorot": 2400,
+        "category": "בית"
+      }
+    ],
+    "discount_agorot": 0,
+    "total_agorot": 8390
+  },
+  {
+    "id": "demo-04",
+    "store": "מכולת הדמיון",
+    "date": "2026-10-05",
+    "items": [
+      {
+        "name": "חלב 3%",
+        "qty": 2.0,
+        "total_agorot": 1580,
+        "category": "מזון"
+      },
+      {
+        "name": "לחם אחיד",
+        "qty": 1.0,
+        "total_agorot": 890,
+        "category": "מזון"
+      },
+      {
+        "name": "גבינה לבנה",
+        "qty": 1.0,
+        "total_agorot": 650,
+        "category": "מזון"
+      }
+    ],
+    "discount_agorot": 100,
+    "total_agorot": 3020
+  },
+  {
+    "id": "demo-05",
+    "store": "סופר לדוגמה",
+    "date": "2026-10-12",
+    "items": [
+      {
+        "name": "תפוחים",
+        "qty": 2.0,
+        "total_agorot": 1980,
+        "category": "מזון"
+      },
+      {
+        "name": "אורז",
+        "qty": 1.0,
+        "total_agorot": 990,
+        "category": "מזון"
+      },
+      {
+        "name": "סבון כלים",
+        "qty": 1.0,
+        "total_agorot": 1490,
+        "category": "ניקיון"
+      },
+      {
+        "name": "נייר סופג",
+        "qty": 1.0,
+        "total_agorot": 2190,
+        "category": "ניקיון"
+      }
+    ],
+    "discount_agorot": 0,
+    "total_agorot": 6650
+  },
+  {
+    "id": "demo-06",
+    "store": "בגדי כאילו",
+    "date": "2026-10-20",
+    "items": [
+      {
+        "name": "חולצה",
+        "qty": 2.0,
+        "total_agorot": 9980,
+        "category": "ביגוד"
+      }
+    ],
+    "discount_agorot": 0,
+    "total_agorot": 9980
+  },
+  {
+    "id": "demo-07",
+    "store": "מכולת הדמיון",
+    "date": "2026-11-03",
+    "items": [
+      {
+        "name": "חלב 3%",
+        "qty": 1.0,
+        "total_agorot": 840,
+        "category": "מזון"
+      },
+      {
+        "name": "לחם אחיד",
+        "qty": 1.0,
+        "total_agorot": 950,
+        "category": "מזון"
+      },
+      {
+        "name": "קפה שחור",
+        "qty": 1.0,
+        "total_agorot": 1490,
+        "category": "מזון"
+      }
+    ],
+    "discount_agorot": 0,
+    "total_agorot": 3280
+  },
+  {
+    "id": "demo-08",
+    "store": "סופר לדוגמה",
+    "date": "2026-11-11",
+    "items": [
+      {
+        "name": "חלב 3%",
+        "qty": 3.0,
+        "total_agorot": 2040,
+        "category": "מזון"
+      },
+      {
+        "name": "תפוחים",
+        "qty": 2.0,
+        "total_agorot": 1980,
+        "category": "מזון"
+      },
+      {
+        "name": "אורז",
+        "qty": 4.0,
+        "total_agorot": 3960,
+        "category": "מזון"
+      },
+      {
+        "name": "שמן זית",
+        "qty": 2.0,
+        "total_agorot": 6980,
+        "category": "מזון"
+      },
+      {
+        "name": "אבקת כביסה",
+        "qty": 1.0,
+        "total_agorot": 3490,
+        "category": "ניקיון"
+      },
+      {
+        "name": "נייר סופג",
+        "qty": 2.0,
+        "total_agorot": 4380,
+        "category": "ניקיון"
+      }
+    ],
+    "discount_agorot": 0,
+    "total_agorot": 22830
+  },
+  {
+    "id": "demo-09",
+    "store": "מכולת הדמיון",
+    "date": "2026-11-18",
+    "items": [
+      {
+        "name": "לחם אחיד",
+        "qty": 1.0,
+        "total_agorot": 950,
+        "category": "מזון"
+      },
+      {
+        "name": "חלב 3%",
+        "qty": 2.0,
+        "total_agorot": 1680,
+        "category": "מזון"
+      },
+      {
+        "name": "דבש",
+        "qty": 1.0,
+        "total_agorot": 2190,
+        "category": "מזון"
+      }
+    ],
+    "discount_agorot": 0,
+    "total_agorot": 5120
+  },
+  {
+    "id": "demo-10",
+    "store": "נסיעות כאילו",
+    "date": "2026-11-24",
+    "items": [
+      {
+        "name": "נסיעה בעיר",
+        "qty": 2.0,
+        "total_agorot": 1600,
+        "category": "תחבורה"
+      },
+      {
+        "name": "חניה",
+        "qty": 1.0,
+        "total_agorot": 2200,
+        "category": "תחבורה"
+      }
+    ],
+    "discount_agorot": 0,
+    "total_agorot": null
+  }
+]
