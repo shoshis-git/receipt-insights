@@ -1,0 +1,5 @@
+# Only what the demo needs. The full app is installed from pyproject.toml.
+altair>=6.0,<7.0
+pandas>=2.2
+pydantic>=2.0,<3.0
+streamlit>=1.69,<2.0

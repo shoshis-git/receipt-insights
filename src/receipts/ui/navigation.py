@@ -4,6 +4,8 @@ import streamlit as st
 REVIEW_PAGE = "קבלות לבדיקה"
 WAITING = "ממתינות"
 ALL = "כל הקבלות"
+NO_RECEIPTS = "עדיין אין קבלות. אפשר להוסיף קבלה במסך העלאה והשחרה."
+NO_DEMO_RECEIPTS = "לא נשארו קבלות. רענון הדף מחזיר את נתוני ההדגמה."
 
 
 def edit_receipt(id: str) -> None:

@@ -1,16 +1,21 @@
-"""The app: streamlit run app.py"""
+"""The app: streamlit run app.py. With DEMO=1 it shows invented data only."""
 import logging
 
 import streamlit as st
 
-from receipts.ui import dashboard, review, upload
+from receipts.ui import dashboard, review, source
 from receipts.ui.navigation import REVIEW_PAGE
 
-PAGES = {
-    "העלאה והשחרה": upload.page,
-    REVIEW_PAGE: review.page,
-    "תובנות": dashboard.page,
-}
+if source.is_demo():
+    # The upload screen is not even loaded, and neither are the packages it needs.
+    from receipts.ui import how
+
+    FIRST_PAGE = {"איך זה עובד": how.page}
+else:
+    from receipts.ui import upload
+
+    FIRST_PAGE = {"העלאה והשחרה": upload.page}
+PAGES = {**FIRST_PAGE, REVIEW_PAGE: review.page, "תובנות": dashboard.page}
 
 STYLE = """
 <style>
@@ -40,9 +45,15 @@ STYLE = """
 
 def main() -> None:
     st.set_page_config(page_title="מקבלות לתובנות", page_icon="🧾", layout="wide")
-    upload.keep_uploads_in_memory()
+    if not source.is_demo():
+        upload.keep_uploads_in_memory()
     st.html(STYLE)
     st.title("מקבלות לתובנות", anchor=False)
+    if source.is_demo():
+        st.info(
+            "**הדגמה עם נתונים בדויים.** השינויים נשמרים רק אצלך, ורענון הדף מאפס אותם. "
+            f"התאריך בהדגמה קבוע: {source.DEMO_TODAY:%d/%m/%Y}."
+        )
     page = st.radio("מסך", PAGES, horizontal=True, label_visibility="collapsed", key="page")
     try:
         PAGES[page]()

@@ -25,7 +25,6 @@ from receipts.extractors.costs import (
 )
 from receipts.extractors.vlm import (
     MAX_SIDE,
-    REDACTED_DIR,
     MissingKeyError,
     VlmExtractor,
     create_client,
@@ -37,9 +36,9 @@ from receipts.redact import Box, black_out, redact
 from receipts.storage import Store
 from receipts.ui.marking import mark_rectangles
 from receipts.ui.navigation import edit_receipt
+from receipts.ui.source import image_path
 from receipts.ui.values import plain, show_money
 
-APP_IMAGES_DIR = REDACTED_DIR / "app"  # a subfolder, so extract --all skips it
 CANVAS_WIDTH = 700
 SCROLL_HINT = "אם רואים רק חלק מהקבלה, יש לגלול בתוך התמונה."
 SAVING = "שומר את התמונה המושחרת..."
@@ -237,7 +236,7 @@ def _send(upload: Upload, show_stage: Callable[[str], None]) -> None:
     """
     upload.attempt += 1
     upload.error = None
-    path = APP_IMAGES_DIR / f"{upload.id}.png"
+    path = image_path(upload.id)
     try:
         extractor = VlmExtractor(create_client())
         redact(upload.image, upload.boxes, path)

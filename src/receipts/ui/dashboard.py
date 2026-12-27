@@ -8,9 +8,9 @@ import streamlit as st
 
 from receipts.insights import insights, month_name
 from receipts.models import Receipt
-from receipts.storage import Store
+from receipts.ui import source
+from receipts.ui.navigation import NO_DEMO_RECEIPTS, NO_RECEIPTS
 from receipts.ui.review import CATEGORIES
-from receipts.ui.upload import APP_IMAGES_DIR
 from receipts.ui.values import plain, show_money, show_quantity
 
 MAX_MONTHS = 12
@@ -26,7 +26,7 @@ COLORS = dict(
 
 def page() -> None:
     st.header("תובנות", anchor=False)
-    store = Store()
+    store = source.store()
     receipts = store.approved()
     waiting = len(store.pending())
     if waiting == 1:
@@ -35,7 +35,7 @@ def page() -> None:
         st.warning(f"{waiting} קבלות ממתינות לבדיקה, והן לא נכללות בנתונים שבמסך הזה.")
     if not receipts:
         if not waiting:
-            st.info("עדיין אין קבלות. אפשר להוסיף קבלה במסך העלאה והשחרה.")
+            st.info(NO_DEMO_RECEIPTS if source.is_demo() else NO_RECEIPTS)
         return
     _summary(receipts)
     _chart(receipts)
@@ -44,7 +44,7 @@ def page() -> None:
 
 def _summary(receipts: list[Receipt]) -> None:
     totals = [r.total_agorot for r in receipts if r.total_agorot is not None]
-    today = date.today()
+    today = source.today()
     this_month = sum(
         r.total_agorot or 0
         for r in receipts
@@ -127,7 +127,7 @@ def _chart(receipts: list[Receipt]) -> None:
 
 def _insights(receipts: list[Receipt]) -> None:
     st.subheader("תובנות", anchor=False)
-    found = insights(receipts, date.today())
+    found = insights(receipts, source.today())
     if not found:
         st.info("עדיין אין תובנות. הן יופיעו כשיהיו מספיק קבלות להשוואה.")
         return
@@ -164,7 +164,7 @@ def _show_receipt(receipt: Receipt) -> None:
             ]
             st.table(pd.DataFrame(rows).set_index("פריט"))
     with picture:
-        path = APP_IMAGES_DIR / f"{receipt.id}.png"
+        path = source.image_path(receipt.id)
         if path.exists():
             st.image(str(path), caption="התמונה המושחרת")
 
