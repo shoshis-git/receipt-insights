@@ -35,7 +35,7 @@
 | 6 | `feat/evaluation` | `feat: score extraction accuracy` |
 | 6, הדוח | `docs/accuracy-report` | `docs: add accuracy report` |
 | 7 | `feat/insights` | `feat: store receipts in sqlite` · `feat: compute spending insights` · `feat: phrase insights with number guard` |
-| 8 | `feat/streamlit-app` | `feat: add upload and redaction screen` · `feat: add review screen` · `feat: add insights dashboard` |
+| 8 | `feat/streamlit-app` | `feat: add upload and redaction screen` · `feat: add review screen` · `feat: add insights dashboard` · `feat: edit and delete saved receipts` |
 | 9 | `feat/demo` | `feat: add demo mode` · `docs: write readme` |
 
 בכל משימה כותבים את הבדיקות והקוד של commit אחד, ורק אז עוברים לבא.
@@ -348,7 +348,7 @@ def test_generic_item_is_excluded_from_price_insights(receipts_with_all_kinds, n
 
 ## משימה 8: ממשק
 
-**קבצים:** `app.py`, `.streamlit/config.toml`, `src/receipts/ui/` (`upload.py`, `marking.py`, `review.py`, `dashboard.py`, `values.py`), `tests/test_app.py`, `tests/test_ui_values.py`
+**קבצים:** `app.py`, `.streamlit/config.toml`, `src/receipts/ui/` (`upload.py`, `marking.py`, `review.py`, `dashboard.py`, `navigation.py`, `values.py`), `tests/test_app.py`, `tests/test_ui_values.py`
 
 שלושה מסכים: העלאה והשחרה, קבלות לבדיקה, ולוח תובנות. הממשק מיושר לימין.
 
@@ -360,10 +360,14 @@ def test_generic_item_is_excluded_from_price_insights(receipts_with_all_kinds, n
 - התמונות המושחרות נשמרות ב-`data/redacted/app/` עם מזהה `app-...`. הן לא חלק מקבלות הפיתוח והבדיקה.
 - קובץ ששמו כשם קבלת בדיקה (t1, t2 וכן הלאה) נדחה. הזיהוי הוא לפי שם הקובץ בלבד.
 - כל תיקון נבדק מחדש. אפשר לאשר בכל זאת רק סימונים שכבר הוצגו.
+- במסך "קבלות לבדיקה" אפשר לעבור בין "ממתינות" ל"כל הקבלות", ולערוך גם קבלה מאושרת, כי הבדיקה העצמית לא תופסת טעויות בשמות. אחרי שמירה הקבלה נבדקת שוב: בלי סימונים היא נשארת מאושרת, ועם סימונים היא עוברת להמתנה, גם אם אושרה בעבר בכל זאת.
+- מחיקת קבלה דורשת אישור נפרד. נמחקות הרשומה והתמונה המושחרת שב-`data/redacted/app/`, ושום קובץ אחר.
+- אחרי חילוץ בלי סימונים מוצגים החנות, התאריך והסכום, עם "כדאי לוודא שהשמות נכונים" וקישור לעריכה.
 - הגרף מחושב ממחירי הפריטים לפני הנחות, ולכן יכול להיות שונה מסך ההוצאות.
 
 - [x] לכתוב בדיקה עם `streamlit.testing.v1.AppTest`: האפליקציה עולה בלי שגיאה גם כשאין קבלות, ומציגה "עדיין אין קבלות".
 - [x] לממש: השליחה לחילוץ נפתחת רק אחרי שהמשתמש מאשר שהפרטים האישיים הושחרו. תיקון ידני נשמר ונבדק מחדש: אם אין סימונים הקבלה מאושרת, ואם נשארו, המשתמש יכול לאשר בכל זאת. לחיצה על תובנה מציגה את הקבלות שלה.
+- [x] להוסיף עריכה של קבלה מאושרת ומחיקת קבלה.
 - [x] לבצע את ה-commits שבטבלה.
 - [ ] לעבור ידנית על המסלול כולו עם 3 קבלות.
 

@@ -56,7 +56,7 @@ src/receipts/
   storage.py       SQLite
   insights.py      חישוב תובנות
   phrasing.py      ניסוח תובנות
-  ui/              מסכי הממשק: upload, marking, review, dashboard, values
+  ui/              מסכי הממשק: upload, marking, review, dashboard, navigation, values
 app.py             ממשק Streamlit
 .streamlit/        הגדרות: גישה מקומית בלבד, בלי סטטיסטיקות
 tests/             בדיקות

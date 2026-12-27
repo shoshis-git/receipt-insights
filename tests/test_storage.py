@@ -33,6 +33,13 @@ def test_flagged_receipt_excluded_until_approved(store, receipt):
     assert store.pending() == []
 
 
+def test_deleted_receipt_is_gone_and_others_stay(store, receipt):
+    store.save(receipt, [])
+    store.save(make("r2"), ["duplicate"])
+    store.delete("r1")
+    assert store.all() == [make("r2")]
+
+
 def test_receipt_without_flags_is_approved(store, receipt):
     store.save(receipt, [])
     assert store.approved() == [receipt]

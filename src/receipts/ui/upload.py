@@ -30,9 +30,12 @@ from receipts.extractors.vlm import (
     encode_for_service,
 )
 from receipts.image_prep import prepare
+from receipts.models import Receipt
 from receipts.redact import Box, black_out, redact
 from receipts.storage import Store
 from receipts.ui.marking import mark_rectangles
+from receipts.ui.navigation import edit_receipt
+from receipts.ui.values import plain, show_money
 
 APP_IMAGES_DIR = REDACTED_DIR / "app"  # a subfolder, so extract --all skips it
 CANVAS_WIDTH = 700
@@ -52,6 +55,7 @@ class Upload:
     initial_boxes: list[dict] = field(default_factory=list)  # fixed for each version
     attempt: int = 0
     error: str | None = None
+    receipt: Receipt | None = None
     flags: list[str] | None = None  # set once the receipt was extracted and saved
 
     def __post_init__(self) -> None:
@@ -211,7 +215,7 @@ def _send(upload: Upload) -> None:
         store = Store()
         flags = check(receipt, store.all(), date.today())
         store.save(receipt, flags)
-        upload.flags = flags
+        upload.receipt, upload.flags = receipt, flags
     except (ExtractionError, BudgetExceededError, MissingKeyError, UnknownPriceError) as error:
         upload.error = f"הקבלה לא חולצה. {error}"
     except sqlite3.Error:
@@ -226,6 +230,14 @@ def _show_result(upload: Upload) -> None:
         st.warning("הקבלה חולצה, והיא ממתינה לבדיקה לפני שתיכנס לתובנות.")
     else:
         st.success("הקבלה חולצה, לא נמצאו בה בעיות, והיא נכנסה לתובנות.")
+        # Without flags the store, the date and the total were all read.
+        receipt = upload.receipt
+        st.markdown(
+            f"**{plain(receipt.store)}**, {receipt.date:%d/%m/%Y}, "
+            f"סכום כולל: {show_money(receipt.total_agorot)} ₪"
+        )
+        st.write("כדאי לוודא שהשמות נכונים.")
+        st.button("עריכת הקבלה", type="tertiary", on_click=edit_receipt, args=(receipt.id,))
     if st.button("העלאת קבלה נוספת", type="primary"):
         state = st.session_state
         state["upload_round"] = state.get("upload_round", 0) + 1

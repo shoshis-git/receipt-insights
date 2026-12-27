@@ -1,5 +1,6 @@
-"""Screen 2: correct or approve the receipts that did not pass the self-check."""
-from collections.abc import Callable
+"""Screen 2: correct, approve or delete receipts, starting with those that wait."""
+from collections import Counter
+from collections.abc import Callable, Container
 from datetime import date
 from typing import TypeVar, get_args
 
@@ -8,6 +9,7 @@ import streamlit as st
 from receipts.checks import MAX_AGE_DAYS, check
 from receipts.models import Item, Receipt
 from receipts.storage import Store
+from receipts.ui.navigation import ALL, REVIEW_PAGE, WAITING
 from receipts.ui.upload import APP_IMAGES_DIR
 from receipts.ui.values import (
     parse_money,
@@ -29,34 +31,51 @@ T = TypeVar("T")
 
 
 def page() -> None:
-    st.header("קבלות לבדיקה", anchor=False)
+    st.header(REVIEW_PAGE, anchor=False)
     state = st.session_state
     if notice := state.pop("review_notice", None):
         kind, text = notice
         (st.success if kind == "success" else st.warning)(text)
 
     store = Store()
-    pending = {receipt.id: (receipt, flags) for receipt, flags in store.pending()}
-    if not pending:
-        if store.approved():
-            st.info("אין קבלות שממתינות לבדיקה.")
-        else:
-            st.info("עדיין אין קבלות. אפשר להוסיף קבלה במסך העלאה והשחרה.")
+    pending = dict((receipt.id, flags) for receipt, flags in store.pending())
+    receipts = {receipt.id: receipt for receipt in store.all()}
+    if not receipts:
+        st.info("עדיין אין קבלות. אפשר להוסיף קבלה במסך העלאה והשחרה.")
         return
+    show = st.radio(
+        "אילו קבלות להציג", [WAITING, ALL], horizontal=True, key="receipts_shown"
+    )
+    if show == WAITING:
+        receipts = {id: receipt for id, receipt in receipts.items() if id in pending}
+        if not receipts:
+            st.info("אין קבלות שממתינות לבדיקה.")
+            return
 
-    if state.get("receipt") not in pending:
-        state.pop("receipt", None)
+    titles = _titles(receipts, pending)
+    # Set on every run, or the browser keeps showing the name of a deleted or renamed receipt.
+    chosen = state.get("receipt")
+    state["receipt"] = chosen if chosen in receipts else next(iter(titles))
     id = st.selectbox(
-        f"קבלות שממתינות: {len(pending)}",
-        list(pending),
-        format_func=lambda id: _title(pending[id][0]),
+        f"{'קבלות שממתינות' if show == WAITING else 'כל הקבלות'}: {len(receipts)}",
+        list(titles),
+        format_func=titles.get,
         key="receipt",
     )
-    receipt, flags = pending[id]
+    receipt = receipts[id]
+    if state.get("deleting") != id:
+        state.pop("deleting", None)
     if state.get("form", {}).get("id") != id:
         state["form"] = {"id": id, "version": 0, "rows": len(receipt.items)}
 
-    st.warning("**למה הקבלה מסומנת:**\n" + "\n".join(f"- {FLAGS[flag]}" for flag in flags))
+    if id in pending:
+        reasons = "\n".join(f"- {FLAGS[flag]}" for flag in pending[id])
+        st.warning(f"**למה הקבלה מסומנת:**\n{reasons}")
+    else:
+        st.info(
+            "הקבלה מאושרת ונכללת בתובנות. בשמירה היא תיבדק שוב, "
+            "ואם יימצאו בה בעיות היא תעבור להמתנה."
+        )
     form, picture = st.columns([3, 2])
     with picture:
         path = APP_IMAGES_DIR / f"{id}.png"
@@ -65,23 +84,61 @@ def page() -> None:
         else:
             st.info("התמונה של הקבלה לא נמצאה.")
     with form:
-        _edit(store, receipt, flags)
+        _edit(store, receipt, waiting=id in pending)
+        _delete(store, id)
 
 
-def _title(receipt: Receipt) -> str:
-    day = f"{receipt.date:%d/%m/%Y}" if receipt.date else "ללא תאריך"
-    return f"{receipt.store or 'חנות לא ידועה'}, {day}"
+def _titles(receipts: dict[str, Receipt], pending: Container[str]) -> dict[str, str]:
+    """Name each receipt, newest first. Equal names are numbered, to tell them apart."""
+    titles: dict[str, str] = {}
+    seen: Counter[str] = Counter()
+    for receipt in sorted(receipts.values(), key=lambda r: r.date or date.max, reverse=True):
+        day = f"{receipt.date:%d/%m/%Y}" if receipt.date else "ללא תאריך"
+        title = f"{receipt.store or 'חנות לא ידועה'}, {day}"
+        if receipt.total_agorot is not None:
+            title += f", {show_money(receipt.total_agorot)} ₪"
+        if receipt.id in pending:
+            title += ", ממתינה"
+        seen[title] += 1
+        titles[receipt.id] = title if seen[title] == 1 else f"{title} ({seen[title]})"
+    return titles
 
 
-def _edit(store: Store, receipt: Receipt, flags: list[str]) -> None:
+def _delete(store: Store, id: str) -> None:
+    """Delete the receipt and its redacted image, after a separate confirmation."""
+    state = st.session_state
+    if state.get("deleting") != id:
+        if st.button("מחיקת הקבלה", key=f"delete-{id}"):
+            state["deleting"] = id
+            st.rerun()
+        return
+    st.warning("למחוק את הקבלה ואת התמונה המושחרת שלה? לא ניתן לשחזר אותן.")
+    yes, no, _ = st.columns([1, 1, 2])
+    if no.button("ביטול", key=f"delete-no-{id}"):
+        del state["deleting"]
+        st.rerun()
+    if yes.button("כן, למחוק", key=f"delete-yes-{id}", type="primary"):
+        try:
+            # The image goes first, so a failure cannot leave it behind without a record.
+            (APP_IMAGES_DIR / f"{id}.png").unlink(missing_ok=True)
+        except OSError:
+            st.error("הקבלה לא נמחקה, כי לא ניתן למחוק את התמונה שלה. אפשר לנסות שוב.")
+            return
+        store.delete(id)
+        del state["deleting"]
+        state["review_notice"] = ("success", "הקבלה והתמונה המושחרת שלה נמחקו.")
+        st.rerun()
+
+
+def _edit(store: Store, receipt: Receipt, waiting: bool) -> None:
     form = st.session_state["form"]
     prefix = f"{receipt.id}-{form['version']}"
     with st.form(prefix, enter_to_submit=False):
         edited, errors = _fields(receipt, form["rows"], prefix)
-        save, approve, add = st.columns(3)
+        save, add, approve = st.columns(3)
         saving = save.form_submit_button("שמירה ובדיקה מחדש", type="primary")
-        approving = approve.form_submit_button("אישור בכל זאת")
         adding = add.form_submit_button("הוספת פריט")
+        approving = waiting and approve.form_submit_button("אישור בכל זאת")
 
     if adding:
         form["rows"] += 1
@@ -100,11 +157,14 @@ def _edit(store: Store, receipt: Receipt, flags: list[str]) -> None:
     new_flags = check(edited, store.all(), date.today())
     store.save(edited, new_flags)
     if new_flags:
-        _finish(
-            "warning",
-            "השינויים נשמרו, אבל עדיין יש סימונים. אפשר לתקן, או לאשר בכל זאת.",
+        found = (
+            "עדיין יש סימונים"
+            if waiting
+            else "נמצאו בעיות, ולכן הקבלה עברה להמתנה ולא נכללת בתובנות"
         )
-    _finish("success", "הקבלה נשמרה, לא נמצאו בה בעיות, והיא נכנסה לתובנות.")
+        _finish("warning", f"השינויים נשמרו, אבל {found}. אפשר לתקן, או לאשר בכל זאת.")
+    entered = "נכנסה לתובנות" if waiting else "נשארה בתובנות"
+    _finish("success", f"הקבלה נשמרה, לא נמצאו בה בעיות, והיא {entered}.")
 
 
 def _finish(kind: str, text: str) -> None:

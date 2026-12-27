@@ -4,10 +4,11 @@ import logging
 import streamlit as st
 
 from receipts.ui import dashboard, review, upload
+from receipts.ui.navigation import REVIEW_PAGE
 
 PAGES = {
     "העלאה והשחרה": upload.page,
-    "קבלות לבדיקה": review.page,
+    REVIEW_PAGE: review.page,
     "תובנות": dashboard.page,
 }
 
@@ -21,6 +22,7 @@ STYLE = """
 }
 .stApp [data-testid="stMarkdownContainer"] ul { padding: 0 1.5rem 0 0; }
 .stApp [data-testid="stMarkdownContainer"] li { margin: 0; padding: 0; }
+[data-testid="stBaseButton-tertiary"] p { text-decoration: underline; }
 /* The chart places its own labels, and an inherited direction makes them overlap. */
 [data-testid="stVegaLiteChart"] { direction: ltr; }
 .sent-image { max-height: 700px; overflow: auto; border: 1px solid #ccc; }

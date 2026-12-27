@@ -261,6 +261,19 @@ def test_result_is_saved_with_its_check(app, fake_client):
     assert "ממתינה לבדיקה" in texts(app)
 
 
+def test_clean_result_is_shown_with_a_link_to_edit_it(app):
+    Store().save(make("app-0", store="ירקן"), [])
+    add_photo(app)
+    confirm(app)
+    button(app, "שליחה").click().run()
+    shown = texts(app)
+    for part in [ANSWER["store"], f"{date.today():%d/%m/%Y}", "14.20", "כדאי לוודא שהשמות נכונים"]:
+        assert part in shown
+    button(app, "עריכת הקבלה").click().run()
+    assert app.radio(key="page").value == "קבלות לבדיקה"
+    assert field(app, "חנות").value == ANSWER["store"]
+
+
 def test_failure_is_a_clear_message_and_can_be_retried(app, fake_client):
     add_photo(app)
     confirm(app)
@@ -466,6 +479,116 @@ def test_receipt_to_check_can_be_chosen(app):
     review(app, (make("app-1", total=9999), ["total_mismatch"]), (make("app-2", store="ירקן", total=8888), ["total_mismatch"]))
     app.selectbox(key="receipt").set_value("app-2").run()
     assert field(app, "חנות").value == "ירקן"
+
+
+# Editing and deleting saved receipts
+
+
+def show_all(app):
+    return app.radio(key="receipts_shown").set_value("כל הקבלות").run()
+
+
+def test_only_waiting_receipts_are_shown_first(app):
+    review(app, (make("app-1"), []), (make("app-2", total=9999), ["total_mismatch"]))
+    assert len(app.selectbox(key="receipt").options) == 1
+    show_all(app)
+    assert len(app.selectbox(key="receipt").options) == 2
+
+
+def test_approved_receipt_stays_approved_after_a_clean_edit(app):
+    show_all(review(app, (make(), [])))
+    assert not [b for b in app.button if "אישור" in b.label]
+    field(app, "שם הפריט").set_value("חלב 3%")
+    button(app, "שמירה").click().run()
+    (saved,) = Store().approved()
+    assert saved.items[0].name == "חלב 3%"
+    assert field(app, "שם הפריט").value == "חלב 3%"
+
+
+def test_approved_receipt_with_a_new_problem_waits_again(app):
+    show_all(review(app, (make(), [])))
+    field(app, "סכום כולל (₪)").set_value("99.99")
+    button(app, "שמירה").click().run()
+    assert Store().approved() == []
+    assert Store().pending() == [(make(total=9999), ["total_mismatch"])]
+    assert "לא מתאים לסכום הכולל" in texts(app)
+    button(app, "אישור בכל זאת").click().run()
+    assert Store().approved() == [make(total=9999)]
+
+
+def test_same_looking_receipts_have_different_labels(app):
+    show_all(review(app, (make("app-1"), []), (make("app-2"), []), (make("app-3"), [])))
+    assert len(set(app.selectbox(key="receipt").options)) == 3
+
+
+def test_browser_is_told_which_receipt_is_open(app):
+    """Otherwise the list keeps showing the name of a deleted or renamed receipt."""
+    show_all(review(app, (make("app-1"), []), (make("app-2", store="ירקן"), [])))
+    button(app, "מחיקת הקבלה").click().run()
+    button(app, "כן, למחוק").click().run()
+    opened = field(app, "חנות").value
+    assert app.selectbox(key="receipt").proto.set_value
+    assert opened in app.selectbox(key="receipt").proto.raw_value
+    field(app, "חנות").set_value("שם חדש")
+    button(app, "שמירה").click().run()
+    assert app.selectbox(key="receipt").proto.set_value
+    assert "שם חדש" in app.selectbox(key="receipt").proto.raw_value
+
+
+def test_deleting_asks_first_and_can_be_cancelled(app):
+    review(app, (make(total=9999), ["total_mismatch"]))
+    button(app, "מחיקת הקבלה").click().run()
+    assert len(Store().all()) == 1
+    assert "לא ניתן לשחזר" in texts(app)
+    button(app, "ביטול").click().run()
+    assert len(Store().all()) == 1
+    assert not [b for b in app.button if "כן, למחוק" in b.label]
+
+
+def test_confirmation_is_only_for_the_receipt_it_was_asked_for(app):
+    review(app, (make("app-1", total=9999), ["total_mismatch"]), (make("app-2", total=8888), ["total_mismatch"]))
+    button(app, "מחיקת הקבלה").click().run()
+    app.selectbox(key="receipt").set_value("app-2").run()
+    assert not [b for b in app.button if "כן, למחוק" in b.label]
+    app.selectbox(key="receipt").set_value("app-1").run()
+    assert not [b for b in app.button if "כן, למחוק" in b.label]
+
+
+def test_deleting_removes_only_the_record_and_its_image(app):
+    others = [Path("data/redacted/app-1.png"), Path("data/raw/app-1.png"), Path("data/labels/app-1.json")]
+    for path in others:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x")
+    show_all(review(app, (make("app-1"), []), (make("app-2"), [])))
+    app.selectbox(key="receipt").set_value("app-1").run()
+    button(app, "מחיקת הקבלה").click().run()
+    button(app, "כן, למחוק").click().run()
+    assert [r.id for r in Store().all()] == ["app-2"]
+    assert [p.name for p in APP_IMAGES.iterdir()] == ["app-2.png"]
+    assert all(path.exists() for path in others)
+    assert "נמחקו" in texts(app)
+
+
+def test_receipt_without_an_image_can_be_deleted(app):
+    Store().save(make(total=9999), ["total_mismatch"])
+    open_page(app, "קבלות לבדיקה")
+    button(app, "מחיקת הקבלה").click().run()
+    button(app, "כן, למחוק").click().run()
+    assert Store().all() == []
+    assert not app.error
+
+
+def test_record_is_kept_when_its_image_cannot_be_deleted(app, monkeypatch):
+    review(app, (make(total=9999), ["total_mismatch"]))
+    button(app, "מחיקת הקבלה").click().run()
+
+    def fail(*_, **__):
+        raise PermissionError("secret path")
+
+    monkeypatch.setattr(Path, "unlink", fail)
+    button(app, "כן, למחוק").click().run()
+    assert len(Store().all()) == 1
+    assert "לא נמחקה" in app.error[0].value and "secret" not in texts(app)
 
 
 # Insights
