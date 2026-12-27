@@ -13,6 +13,7 @@ from streamlit.testing.v1 import AppTest
 from conftest import ANSWER
 from receipts.extractors import costs
 from receipts.extractors.vlm import DEFAULT_MODEL
+from receipts.models import Item, Receipt
 from receipts.storage import Store
 from receipts.ui import upload
 
@@ -313,3 +314,150 @@ def test_app_images_do_not_affect_the_extract_command(app, fake_client, capsys):
     button(app, "שליחה").click().run()
     assert extract.main(["--all", "--method", "tesseract"]) == 1
     assert "אין תמונות" in capsys.readouterr().out
+
+
+# Receipts to check
+
+
+def make(id="app-1", store="מכולת", day=None, total=1420, items=None, **changes):
+    if items is None:
+        items = [Item(name="חלב", qty=2, total_agorot=1420, category="מזון")]
+    day = day or date.today()
+    return Receipt(id=id, store=store, date=day, items=items, total_agorot=total, **changes)
+
+
+def open_page(app, name, image_ids=()):
+    for id in image_ids:
+        APP_IMAGES.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (60, 90)).save(APP_IMAGES / f"{id}.png")
+    return app.radio(key="page").set_value(name).run()
+
+
+def review(app, *receipts):
+    for receipt, flags in receipts:
+        Store().save(receipt, flags)
+    return open_page(app, "קבלות לבדיקה", [r.id for r, _ in receipts])
+
+
+def field(app, label, n=0):
+    return [f for f in app.text_input if f.label == label][n]
+
+
+def test_review_without_receipts(app):
+    review(app)
+    assert not app.exception
+    assert "עדיין אין קבלות" in texts(app)
+
+
+def test_review_when_nothing_is_waiting(app):
+    review(app, (make(), []))
+    assert "אין קבלות שממתינות" in texts(app)
+
+
+def test_flags_are_explained_in_hebrew(app):
+    flags = ["total_mismatch", "missing_field", "bad_date", "duplicate"]
+    review(app, (make(total=9999), flags))
+    shown = texts(app)
+    assert not any(flag in shown for flag in flags)
+    for part in ["לא מתאים לסכום הכולל", "חסר", "תאריך", "כבר קיימת"]:
+        assert part in shown
+
+
+def test_review_shows_the_redacted_image_and_prices_in_shekels(app):
+    review(app, (make(total=9999), ["total_mismatch"]))
+    assert len(app.image) == 1
+    assert field(app, "סכום כולל (₪)").value == "99.99"
+    assert field(app, "מחיר (₪)").value == "14.20"
+    assert field(app, "כמות").value == "2"
+
+
+def test_missing_image_does_not_block_the_form(app):
+    Store().save(make(total=9999), ["total_mismatch"])
+    open_page(app, "קבלות לבדיקה")
+    assert not app.exception
+    assert field(app, "סכום כולל (₪)").value == "99.99"
+
+
+def test_correction_is_checked_again_and_enters_the_insights(app):
+    review(app, (make(total=9999), ["total_mismatch"]))
+    field(app, "סכום כולל (₪)").set_value("14.20")
+    button(app, "שמירה").click().run()
+    assert Store().approved() == [make()]
+    assert "נכנסה לתובנות" in texts(app)
+
+
+def test_remaining_flags_can_be_approved_anyway(app):
+    review(app, (make(total=9999), ["total_mismatch"]))
+    field(app, "סכום כולל (₪)").set_value("50")
+    button(app, "שמירה").click().run()
+    assert Store().pending() == [(make(total=5000), ["total_mismatch"])]
+    assert "לא מתאים לסכום הכולל" in texts(app)
+    button(app, "אישור בכל זאת").click().run()
+    assert Store().approved() == [make(total=5000)]
+
+
+def test_approval_with_unsaved_changes_checks_them_first(app):
+    review(app, (make(total=9999), ["total_mismatch"]))
+    field(app, "חנות").set_value("")
+    button(app, "אישור בכל זאת").click().run()
+    assert Store().approved() == []
+    ((saved, flags),) = Store().pending()
+    assert (saved.store, flags) == (None, ["total_mismatch", "missing_field"])
+    button(app, "אישור בכל זאת").click().run()
+    assert Store().approved() == [saved]
+
+
+@pytest.mark.parametrize("label, text", [("מחיר (₪)", "7,10"), ("כמות", "שתיים"), ("סכום כולל (₪)", "x")])
+def test_unreadable_number_is_a_clear_message_and_nothing_is_saved(app, label, text):
+    pending = (make(total=9999), ["total_mismatch"])
+    review(app, pending)
+    field(app, label).set_value(text)
+    button(app, "שמירה").click().run()
+    assert app.error
+    assert not app.exception
+    assert field(app, label).value == text
+    assert Store().pending() == [pending]
+
+
+def test_items_can_be_added_and_removed(app):
+    review(app, (make(total=9999), ["total_mismatch"]))
+    button(app, "הוספת פריט").click().run()
+    field(app, "שם הפריט", 1).set_value("לחם")
+    field(app, "כמות", 1).set_value("1")
+    field(app, "מחיר (₪)", 1).set_value("99.99")
+    next(c for c in app.checkbox if c.label == "מחיקה").check()
+    button(app, "שמירה").click().run()
+    (saved,) = Store().approved()
+    assert [(i.name, i.qty, i.total_agorot, i.category) for i in saved.items] == [("לחם", 1, 9999, "אחר")]
+
+
+def test_empty_added_row_is_ignored_and_nameless_item_is_an_error(app):
+    review(app, (make(total=9999), ["total_mismatch"]))
+    button(app, "הוספת פריט").click().run()
+    button(app, "שמירה").click().run()
+    assert len(Store().pending()[0][0].items) == 1
+    button(app, "הוספת פריט").click().run()
+    field(app, "מחיר (₪)", 1).set_value("5")
+    button(app, "שמירה").click().run()
+    assert "שם" in app.error[0].value
+
+
+def test_receipt_is_not_its_own_duplicate_but_others_are_found(app):
+    review(app, (make("app-1"), []), (make("app-2", total=9999), ["total_mismatch"]))
+    field(app, "סכום כולל (₪)").set_value("14.20")
+    button(app, "שמירה").click().run()
+    assert Store().pending()[0][1] == ["duplicate"]
+
+
+def test_unusual_saved_values_can_be_opened(app):
+    odd = make(day=date(1926, 1, 1), store=None, total=None, items=[], discount_agorot=-100)
+    review(app, (odd, ["missing_field", "bad_date"]))
+    assert not app.exception and not app.error
+    button(app, "אישור בכל זאת").click().run()
+    assert Store().approved() == [odd]
+
+
+def test_receipt_to_check_can_be_chosen(app):
+    review(app, (make("app-1", total=9999), ["total_mismatch"]), (make("app-2", store="ירקן", total=8888), ["total_mismatch"]))
+    app.selectbox(key="receipt").set_value("app-2").run()
+    assert field(app, "חנות").value == "ירקן"

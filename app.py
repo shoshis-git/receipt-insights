@@ -3,9 +3,9 @@ import logging
 
 import streamlit as st
 
-from receipts.ui import upload
+from receipts.ui import review, upload
 
-PAGES = {"העלאה והשחרה": upload.page}
+PAGES = {"העלאה והשחרה": upload.page, "קבלות לבדיקה": review.page}
 
 STYLE = """
 <style>
