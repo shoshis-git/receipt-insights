@@ -273,7 +273,7 @@ def test_false_alarms_is_share_of_correct_receipts_flagged(two_correct, labels):
 
 **קבצים:** `src/receipts/storage.py`, `src/receipts/insights.py`, `src/receipts/phrasing.py`, `src/receipts/names.py`, `tests/test_storage.py`, `tests/test_insights.py`, `tests/test_phrasing.py`
 
-**מספק:** `Store(path)` עם `save(r, flags)`, `approve(id)`, `approved() -> list[Receipt]`, `pending() -> list[tuple[Receipt, list[str]]]`; `Insight(kind: str, text: str, numbers: list[float], receipt_ids: list[str])`; `insights(rs: list[Receipt], today: date) -> list[Insight]`; `phrase(i: Insight, llm) -> str`
+**מספק:** `Store(path)` עם `save(r, flags)`, `approve(id)`, `approved() -> list[Receipt]`, `pending() -> list[tuple[Receipt, list[str]]]`; `Insight(kind: str, text: str, numbers: list[float], receipt_ids: list[str])`; `insights(rs: list[Receipt], today: date) -> list[Insight]`; `phrase(i: Insight, llm=None) -> str`
 
 **שמירה:** בסיס הנתונים נמצא ב-`data/receipts.db`. שמירה חוזרת של קבלה מעדכנת אותה ואת הסימונים שלה, ולא מוסיפה עותק.
 
@@ -288,7 +288,9 @@ def test_false_alarms_is_share_of_correct_receipts_flagged(two_correct, labels):
 - **פריט ללא כמות** (`qty=None`): לא משתתף ב-`price_increase` וב-`store_comparison`, כי אי אפשר לחשב לו מחיר ליחידה.
 - **פריטים בשם "כללי", "פריט כללי" או "לא קריא":** לא משתתפים בשניהם, כי השם לא מזהה מוצר, אבל כן נכללים ב-`monthly_change`.
 
-- [ ] לכתוב בדיקות שנכשלות:
+**ניסוח:** ברירת המחדל היא התבנית הקבועה, ונתוני הוצאות לא נשלחים לשירות. ניסוח במודל הוא אופציונלי וכבוי, ופועל רק כשמעבירים `llm` ל-`phrase`. אם הופיע בתשובה מספר שלא חושב, מוצגת התבנית.
+
+- [x] לכתוב בדיקות שנכשלות:
 
 ```python
 T = date(2027, 1, 15)
@@ -336,8 +338,8 @@ def test_generic_item_is_excluded_from_price_insights(receipts_with_all_kinds, n
     assert {x.kind for x in insights(generic, T)} == {"monthly_change", "outlier"}
 ```
 
-- [ ] לממש את ארבעת הסוגים לפי הכללים שלמעלה.
-- [ ] להריץ `pytest tests/test_insights.py`, ולבצע את ה-commits שבטבלה.
+- [x] לממש את ארבעת הסוגים לפי הכללים שלמעלה.
+- [x] להריץ `pytest`, ולבצע את ה-commits שבטבלה.
 
 ## משימה 8: ממשק
 
