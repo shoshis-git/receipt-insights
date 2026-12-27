@@ -1,0 +1,14 @@
+[server]
+address = "localhost"
+maxUploadSize = 30
+showEmailPrompt = false
+
+[browser]
+gatherUsageStats = false
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"
+
+[theme]
+base = "light"

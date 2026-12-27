@@ -38,6 +38,9 @@ class Store:
             if changed.rowcount == 0:
                 raise KeyError(id)
 
+    def all(self) -> list[Receipt]:
+        return self.approved() + [receipt for receipt, _ in self.pending()]
+
     def approved(self) -> list[Receipt]:
         return [receipt for receipt, _ in self._read(approved=True)]
 

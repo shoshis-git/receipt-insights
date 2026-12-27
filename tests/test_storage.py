@@ -27,6 +27,7 @@ def test_flagged_receipt_excluded_until_approved(store, receipt):
     store.save(receipt, ["total_mismatch"])
     assert store.approved() == []
     assert store.pending() == [(receipt, ["total_mismatch"])]
+    assert store.all() == [receipt]
     store.approve(receipt.id)
     assert store.approved() == [receipt]
     assert store.pending() == []

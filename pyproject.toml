@@ -15,6 +15,8 @@ dependencies = [
     "pydantic>=2.0,<3.0",
     "pytesseract>=0.3.13",
     "python-dotenv>=1.0",
+    "streamlit>=1.69,<2.0",
+    "streamlit-drawable-canvas>=0.13,<0.14",
     "truststore>=0.10",
 ]
 

@@ -1,0 +1,315 @@
+import base64
+import io
+import json
+import re
+import tomllib
+from datetime import date
+from pathlib import Path
+
+import pytest
+from PIL import Image
+from streamlit.testing.v1 import AppTest
+
+from conftest import ANSWER
+from receipts.extractors import costs
+from receipts.extractors.vlm import DEFAULT_MODEL
+from receipts.storage import Store
+from receipts.ui import upload
+
+ROOT = Path(__file__).parents[1]
+CONFIRM = "בדקתי שכל הפרטים האישיים מושחרים"
+APP_IMAGES = Path("data/redacted/app")
+
+
+class FakeCanvas:
+    """Stands in for the drawing component, which needs a browser."""
+
+    def __init__(self):
+        self.drawings = {}
+
+    def __call__(self, image, size, initial, key):
+        self.key = key
+        self.width = size[0]
+        return list(self.drawings.setdefault(key, list(initial)))
+
+    def draw(self, left, top, width, height):
+        self.drawings[self.key].append(
+            {"left": left, "top": top, "width": width, "height": height}
+        )
+
+
+@pytest.fixture
+def canvas(monkeypatch):
+    fake = FakeCanvas()
+    monkeypatch.setattr(upload, "mark_rectangles", fake)
+    return fake
+
+
+@pytest.fixture
+def app(project, canvas, fake_client, monkeypatch):
+    prices = f'{{"models": {{"{DEFAULT_MODEL}": {{"input_usd_per_million": 1, "output_usd_per_million": 10}}}}}}'
+    costs.PRICES_PATH.write_text(prices, encoding="utf-8")
+    monkeypatch.setattr(upload, "create_client", lambda: fake_client)
+    fake_client.reply = answer()
+    return AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+
+
+def answer(**changes):
+    return json.dumps({**ANSWER, "date": date.today().isoformat(), **changes})
+
+
+def photo(size=(900, 600), color="white"):
+    buffer = io.BytesIO()
+    Image.new("RGB", size, color).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def add_photo(app, name="receipt.png", content=None):
+    app.file_uploader[0].upload(name, content or photo(), "image/png").run()
+    return app
+
+
+def button(app, label):
+    return next(b for b in app.button if label in b.label)
+
+
+def confirm(app):
+    app.checkbox(key="confirmed").check().run()
+    return app
+
+
+def shown_jpeg(app):
+    (html,) = [h.value for h in app.html if "base64," in h.value]
+    return base64.b64decode(re.search(r"base64,([^\"]+)", html)[1])
+
+
+def sent_jpeg(fake_client, n=-1):
+    return fake_client.requests[n].contents[0].inline_data.data
+
+
+def texts(app):
+    groups = (app.error, app.warning, app.info, app.success, app.caption, app.markdown)
+    return "\n".join(e.value for group in groups for e in group)
+
+
+# Settings
+
+
+def test_app_is_local_and_sends_no_statistics():
+    config = tomllib.loads((ROOT / ".streamlit/config.toml").read_text(encoding="utf-8"))
+    assert config["server"]["address"] == "localhost"
+    assert config["browser"]["gatherUsageStats"] is False
+    assert config["client"]["showErrorDetails"] == "none"
+
+
+def test_big_upload_is_not_written_to_a_temporary_file(app):
+    import asyncio
+
+    from starlette.requests import Request
+
+    limit = tomllib.loads((ROOT / ".streamlit/config.toml").read_text(encoding="utf-8"))
+    content = b"x" * (limit["server"]["maxUploadSize"] * 1024 * 1024)
+    head = b'--b\r\nContent-Disposition: form-data; name="f"; filename="r.jpg"\r\n\r\n'
+    body = head + content + b"\r\n--b--\r\n"
+
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    headers = [(b"content-type", b"multipart/form-data; boundary=b")]
+    request = Request({"type": "http", "method": "PUT", "headers": headers}, receive)
+
+    async def read_form():
+        return await request.form()
+
+    form = asyncio.run(read_form())
+    assert form["f"].size == len(content)
+    assert not form["f"].file._rolled
+
+
+# Upload and redaction
+
+
+def test_opens_without_errors(app):
+    assert not app.exception
+    assert not app.error
+
+
+def test_shows_exactly_the_image_that_is_sent(app, canvas, fake_client):
+    add_photo(app)
+    canvas.draw(100, 100, 200, 50)
+    app.run()
+    shown = shown_jpeg(app)
+    scale = 900 / canvas.width
+    img = Image.open(io.BytesIO(shown))
+    assert max(img.getpixel((round(200 * scale), round(125 * scale)))) < 10
+    assert min(img.getpixel((round(200 * scale), round(300 * scale)))) > 245
+    confirm(app)
+    button(app, "שליחה").click().run()
+    assert not app.exception
+    assert sent_jpeg(fake_client) == shown
+
+
+def test_only_the_redacted_image_is_saved(app, canvas, project):
+    before = {p for p in project.rglob("*") if p.is_file()}
+    add_photo(app)
+    canvas.draw(100, 100, 200, 50)
+    app.run()
+    assert {p for p in project.rglob("*") if p.is_file()} == before
+    confirm(app)
+    button(app, "שליחה").click().run()
+    (path,) = APP_IMAGES.iterdir()
+    added = {p for p in project.rglob("*") if p.is_file()} - before
+    assert added == {project / path, project / "data/receipts.db", project / "data/results/costs.jsonl"}
+    scale = 900 / canvas.width
+    with Image.open(path) as img:
+        assert img.getpixel((round(200 * scale), round(125 * scale))) == (0, 0, 0)
+
+
+def test_sending_needs_the_confirmation(app, fake_client):
+    add_photo(app)
+    assert app.checkbox(key="confirmed").label == CONFIRM
+    assert button(app, "שליחה").disabled
+    confirm(app)
+    assert not button(app, "שליחה").disabled
+    assert fake_client.calls == 0
+
+
+def test_every_change_resets_the_confirmation(app, canvas):
+    add_photo(app)
+    confirm(app)
+    canvas.draw(10, 10, 50, 50)
+    app.run()
+    assert not app.checkbox(key="confirmed").value
+    assert button(app, "שליחה").disabled
+    confirm(app)
+    button(app, "ביטול הסימון האחרון").click().run()
+    assert not app.checkbox(key="confirmed").value
+    confirm(app)
+    add_photo(app, "other.png", photo(color="gray"))
+    assert not app.checkbox(key="confirmed").value
+
+
+def test_click_that_arrives_with_a_new_drawing_does_not_send(app, canvas, fake_client):
+    add_photo(app)
+    confirm(app)
+    canvas.draw(10, 10, 50, 50)
+    button(app, "שליחה").click().run()
+    assert fake_client.calls == 0
+
+
+def test_marks_can_be_cancelled(app, canvas):
+    add_photo(app)
+    clean = shown_jpeg(app)
+    canvas.draw(10, 10, 50, 50)
+    canvas.draw(200, 200, 50, 50)
+    app.run()
+    both = shown_jpeg(app)
+    button(app, "ביטול הסימון האחרון").click().run()
+    assert shown_jpeg(app) not in (clean, both)
+    button(app, "ניקוי כל הסימונים").click().run()
+    assert shown_jpeg(app) == clean
+
+
+def test_one_click_sends_once_even_after_reruns(app, fake_client):
+    add_photo(app)
+    confirm(app)
+    button(app, "שליחה").click().run()
+    app.run()
+    app.run()
+    assert fake_client.calls == 1
+    assert not [b for b in app.button if "שליחה" in b.label]
+    assert len(list(APP_IMAGES.iterdir())) == 1
+
+
+def test_opening_the_app_again_does_not_send(app, fake_client):
+    add_photo(app)
+    confirm(app)
+    button(app, "שליחה").click().run()
+    AppTest.from_file(ROOT / "app.py", default_timeout=30).run()
+    assert fake_client.calls == 1
+
+
+def test_says_where_the_image_goes_and_the_cost_so_far(app):
+    costs.CostLedger().add("r1", "m", 1, 1, 1.25)
+    add_photo(app)
+    assert "Gemini" in texts(app)
+    assert "1.2500$" in texts(app)
+
+
+def test_result_is_saved_with_its_check(app, fake_client):
+    add_photo(app)
+    confirm(app)
+    button(app, "שליחה").click().run()
+    (receipt,) = Store().approved()
+    assert receipt.total_agorot == 1420
+    assert (APP_IMAGES / f"{receipt.id}.png").exists()
+
+    button(app, "קבלה נוספת").click().run()
+    fake_client.reply = answer(total_agorot=9999)
+    add_photo(app)
+    confirm(app)
+    button(app, "שליחה").click().run()
+    ((second, flags),) = Store().pending()
+    assert flags == ["total_mismatch"]
+    assert second.id != receipt.id
+    assert "ממתינה לבדיקה" in texts(app)
+
+
+def test_failure_is_a_clear_message_and_can_be_retried(app, fake_client):
+    add_photo(app)
+    confirm(app)
+    fake_client.replies = ["bad", "bad"]
+    button(app, "שליחה").click().run()
+    assert "אינה קבלה תקינה" in app.error[0].value
+    assert not app.exception
+    assert list(APP_IMAGES.iterdir()) == []
+    assert Store().pending() == Store().approved() == []
+    calls = fake_client.calls
+    app.run()
+    assert fake_client.calls == calls
+    button(app, "שליחה").click().run()
+    assert len(Store().approved()) == 1
+    assert not app.error
+
+
+def test_budget_blocks_sending(app, fake_client):
+    costs.CostLedger().add("r1", "m", 1, 1, costs.BUDGET_USD)
+    add_photo(app)
+    confirm(app)
+    button(app, "שליחה").click().run()
+    assert "תקרה" in app.error[0].value
+    assert fake_client.calls == 0
+
+
+def test_file_that_is_not_an_image_is_a_clear_message(app):
+    add_photo(app, content=b"not an image")
+    assert "לא ניתן לפתוח" in app.error[0].value
+    assert not app.exception
+
+
+@pytest.mark.parametrize("name", ["t1.jpg", "T20.png"])
+def test_test_receipts_are_refused(app, name):
+    add_photo(app, name)
+    assert "קבלות הבדיקה" in app.error[0].value
+    assert not app.checkbox
+
+
+def test_unexpected_error_is_shown_without_details(app, monkeypatch):
+    def fail(_):
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(upload, "prepare", fail)
+    add_photo(app)
+    assert not app.exception
+    assert len(app.error) == 1
+    assert "secret" not in texts(app)
+
+
+def test_app_images_do_not_affect_the_extract_command(app, fake_client, capsys):
+    from receipts import extract
+
+    add_photo(app)
+    confirm(app)
+    button(app, "שליחה").click().run()
+    assert extract.main(["--all", "--method", "tesseract"]) == 1
+    assert "אין תמונות" in capsys.readouterr().out

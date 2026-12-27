@@ -135,9 +135,13 @@ class VlmExtractor(Extractor):
 
 
 def _encode(image: Path) -> bytes:
-    """Return a JPEG copy that fits MAX_SIDE. Only the pixels are copied, not metadata."""
     with Image.open(image) as source:
-        img = ImageOps.exif_transpose(source).convert("RGB")
+        return encode_for_service(ImageOps.exif_transpose(source))
+
+
+def encode_for_service(img: Image.Image) -> bytes:
+    """Return the exact JPEG that is sent: it fits MAX_SIDE and has no metadata."""
+    img = img.convert("RGB")
     img.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
     clean = Image.new("RGB", img.size)
     clean.paste(img)
