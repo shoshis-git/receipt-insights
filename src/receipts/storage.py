@@ -38,6 +38,13 @@ class Store:
             if changed.rowcount == 0:
                 raise KeyError(id)
 
+    def delete(self, id: str) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM receipts WHERE id = ?", (id,))
+
+    def all(self) -> list[Receipt]:
+        return self.approved() + [receipt for receipt, _ in self.pending()]
+
     def approved(self) -> list[Receipt]:
         return [receipt for receipt, _ in self._read(approved=True)]
 

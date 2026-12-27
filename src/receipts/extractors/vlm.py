@@ -18,6 +18,7 @@ from receipts.models import Receipt
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 REDACTED_DIR = Path("data/redacted")
 MAX_SIDE = 3072
+JPEG_QUALITY = 85
 MAX_OUTPUT_TOKENS = 16_384  # bounds the cost of a runaway answer
 TIMEOUT_MS = 120_000
 ATTEMPTS = 2
@@ -135,14 +136,18 @@ class VlmExtractor(Extractor):
 
 
 def _encode(image: Path) -> bytes:
-    """Return a JPEG copy that fits MAX_SIDE. Only the pixels are copied, not metadata."""
     with Image.open(image) as source:
-        img = ImageOps.exif_transpose(source).convert("RGB")
+        return encode_for_service(ImageOps.exif_transpose(source))
+
+
+def encode_for_service(img: Image.Image) -> bytes:
+    """Return the exact JPEG that is sent: it fits MAX_SIDE and has no metadata."""
+    img = img.convert("RGB")
     img.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
     clean = Image.new("RGB", img.size)
     clean.paste(img)
     buffer = io.BytesIO()
-    clean.save(buffer, "JPEG", quality=95)
+    clean.save(buffer, "JPEG", quality=JPEG_QUALITY)
     return buffer.getvalue()
 
 

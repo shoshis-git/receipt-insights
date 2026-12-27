@@ -76,7 +76,7 @@ def _monthly_changes(rs: list[Receipt], today: date) -> list[Insight]:
             Insight(
                 kind="monthly_change",
                 text=f"ההוצאה על {category} {verb} ב-{abs(percent)}% "
-                f"ב{_month_name(last)} לעומת {_month_name(before)}",
+                f"ב{month_name(last)} לעומת {month_name(before)}",
                 numbers=[percent],
                 receipt_ids=ids[old] + ids[new],
             )
@@ -191,7 +191,7 @@ def _previous_month(day: date) -> date:
     return (day.replace(day=1) - timedelta(days=1)).replace(day=1)
 
 
-def _month_name(month: date) -> str:
+def month_name(month: date) -> str:
     return f"{MONTHS[month.month - 1]} {month.year}"
 
 

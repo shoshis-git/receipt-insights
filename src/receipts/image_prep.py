@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import BinaryIO
 
 import cv2
 import numpy as np
@@ -10,7 +11,7 @@ MIN_BRIGHT_INSIDE = 0.9  # share of bright pixels the crop must keep
 MIN_EDGE_CONTRAST = 40  # gray levels between the paper and its surroundings
 
 
-def prepare(src: Path) -> Image.Image:
+def prepare(src: Path | BinaryIO) -> Image.Image:
     """Return the photo upright, cropped to the receipt and with more contrast."""
     with Image.open(src) as photo:
         img = ImageOps.exif_transpose(photo).convert("RGB")

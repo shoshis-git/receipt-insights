@@ -1,7 +1,7 @@
 from PIL import Image, ImageDraw
 
 from receipts.image_prep import prepare
-from receipts.redact import redact
+from receipts.redact import black_out, redact
 
 
 def test_rotated_phone_photo_is_upright(tmp_path):
@@ -90,6 +90,16 @@ def test_box_dragged_backwards_is_still_redacted(tmp_path):
 
     with Image.open(tmp_path / "a.png") as out:
         assert out.getpixel((20, 20)) == (0, 0, 0)
+
+
+def test_png_is_saved_with_fast_compression_and_exact_pixels(tmp_path):
+    img = Image.effect_noise((200, 300), 60).convert("RGB")
+
+    redact(img, [(10, 10, 30, 30)], tmp_path / "a.png")
+
+    assert b"IDAT\x78\x01" in (tmp_path / "a.png").read_bytes()  # zlib's fastest level
+    with Image.open(tmp_path / "a.png") as out:
+        assert out.tobytes() == black_out(img, [(10, 10, 30, 30)]).tobytes()
 
 
 def test_original_image_is_not_changed(tmp_path):

@@ -109,6 +109,13 @@ def test_sends_copy_of_at_most_3072_pixels(fake_client, add_image, size, expecte
     assert path.read_bytes() == before
 
 
+def test_sent_copy_has_jpeg_quality_85(fake_client, redacted_png):
+    expected = io.BytesIO()
+    Image.new("RGB", (60, 90)).save(expected, "JPEG", quality=85)
+    VlmExtractor(fake_client, "m").extract(redacted_png)
+    assert sent_image(fake_client).quantization == Image.open(expected).quantization
+
+
 def test_sent_copy_has_no_metadata(fake_client, redacted_png):
     path = redacted_png.with_name("r2.jpg")
     exif = Image.Exif()
