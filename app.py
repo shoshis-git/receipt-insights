@@ -3,16 +3,26 @@ import logging
 
 import streamlit as st
 
-from receipts.ui import review, upload
+from receipts.ui import dashboard, review, upload
 
-PAGES = {"העלאה והשחרה": upload.page, "קבלות לבדיקה": review.page}
+PAGES = {
+    "העלאה והשחרה": upload.page,
+    "קבלות לבדיקה": review.page,
+    "תובנות": dashboard.page,
+}
 
 STYLE = """
 <style>
 .stApp { direction: rtl; }
-.stApp, .stApp [data-testid="stMarkdownContainer"], .stApp h1, .stApp h2, .stApp h3 {
-    text-align: right;
+.stApp, .stApp [data-testid="stMarkdownContainer"], .stApp h1, .stApp h2, .stApp h3,
+.stApp [data-testid="stMarkdownContainer"] :is(p, li), .stApp [data-testid="stCaptionContainer"],
+.stApp [data-testid="stTable"] :is(th, td) {
+    text-align: right !important;
 }
+.stApp [data-testid="stMarkdownContainer"] ul { padding: 0 1.5rem 0 0; }
+.stApp [data-testid="stMarkdownContainer"] li { margin: 0; padding: 0; }
+/* The chart places its own labels, and an inherited direction makes them overlap. */
+[data-testid="stVegaLiteChart"] { direction: ltr; }
 .sent-image { max-height: 700px; overflow: auto; border: 1px solid #ccc; }
 /* Streamlit has no setting for these English texts. */
 [data-testid="InputInstructions"],

@@ -36,6 +36,7 @@ from receipts.ui.marking import mark_rectangles
 
 APP_IMAGES_DIR = REDACTED_DIR / "app"  # a subfolder, so extract --all skips it
 CANVAS_WIDTH = 700
+SCROLL_HINT = "אם רואים רק חלק מהקבלה, יש לגלול בתוך התמונה."
 TEST_RECEIPT = re.compile(r"t\d+", re.IGNORECASE)
 
 
@@ -139,7 +140,7 @@ def _mark(upload: Upload) -> None:
     st.subheader("1. סימון פרטים אישיים", anchor=False)
     st.write(
         "יש לגרור מלבן מעל כל שם, טלפון, מספר חבר מועדון וספרות כרטיס. "
-        "אפשר לסמן כמה מלבנים שרוצים."
+        f"אפשר לסמן כמה מלבנים שרוצים. {SCROLL_HINT}"
     )
     upload.canvas_boxes = mark_rectangles(
         upload.canvas_image,
@@ -160,7 +161,7 @@ def _mark(upload: Upload) -> None:
 
 def _review_and_send(upload: Upload) -> None:
     st.subheader("2. בדיקה ושליחה", anchor=False)
-    st.write("זו התמונה המדויקת שתישלח:")
+    st.write(f"זו התמונה המדויקת שתישלח. {SCROLL_HINT}")
     full_size = st.toggle("הצגה בגודל מלא")
     # st.image would shrink a wide image, so the bytes are shown directly.
     encoded = base64.b64encode(upload.jpeg).decode("ascii")

@@ -3,7 +3,7 @@ import io
 import json
 import re
 import tomllib
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -68,6 +68,11 @@ def photo(size=(900, 600), color="white"):
 def add_photo(app, name="receipt.png", content=None):
     app.file_uploader[0].upload(name, content or photo(), "image/png").run()
     return app
+
+
+def test_both_images_say_that_a_long_receipt_is_scrolled(app):
+    add_photo(app)
+    assert texts(app).count("יש לגלול בתוך התמונה") == 2
 
 
 def button(app, label):
@@ -461,3 +466,105 @@ def test_receipt_to_check_can_be_chosen(app):
     review(app, (make("app-1", total=9999), ["total_mismatch"]), (make("app-2", store="ירקן", total=8888), ["total_mismatch"]))
     app.selectbox(key="receipt").set_value("app-2").run()
     assert field(app, "חנות").value == "ירקן"
+
+
+# Insights
+
+MONTH = date.today().replace(day=1)
+LAST = (MONTH - timedelta(days=1)).replace(day=5)
+BEFORE = (LAST.replace(day=1) - timedelta(days=1)).replace(day=5)
+
+
+def item(total, category="מזון", name="חלב"):
+    return Item(name=name, qty=1, total_agorot=total, category=category)
+
+
+def dashboard(app, *receipts, waiting=()):
+    for receipt in receipts:
+        Store().save(receipt, [])
+    for receipt in waiting:
+        Store().save(receipt, ["total_mismatch"])
+    return open_page(app, "תובנות", [r.id for r in (*receipts, *waiting)])
+
+
+def two_months():
+    return (
+        make("app-1", day=BEFORE, total=10000, items=[item(10000)]),
+        make("app-2", day=LAST, total=13000, items=[item(12000), item(1000, "ניקיון", "סבון")]),
+    )
+
+
+def metrics(app):
+    return {m.label: m.value for m in app.metric}
+
+
+def test_dashboard_without_receipts(app):
+    dashboard(app)
+    assert not app.exception
+    assert "עדיין אין קבלות" in texts(app)
+
+
+def test_summary_and_waiting_receipts_that_are_not_included(app):
+    dashboard(app, *two_months(), waiting=[make("app-3", total=99900)])
+    assert metrics(app)["סך ההוצאות"] == "230.00 ₪"
+    assert metrics(app)["קבלות"] == "2"
+    assert "קבלה אחת ממתינה" in app.warning[0].value and "לא נכללת" in app.warning[0].value
+
+
+def test_only_waiting_receipts(app):
+    dashboard(app, waiting=[make("app-3"), make("app-4")])
+    assert not app.metric
+    assert "2 קבלות ממתינות" in texts(app) and "לא נכללות" in texts(app)
+
+
+def test_receipt_without_a_total_is_mentioned_and_not_counted_as_zero(app):
+    dashboard(app, *two_months(), make("app-3", total=None))
+    assert metrics(app)["סך ההוצאות"] == "230.00 ₪"
+    assert "קבלות בלי סכום כולל, שלא נכללות בסך ההוצאות: 1" in texts(app)
+
+
+def test_clicking_an_insight_shows_its_receipts(app):
+    dashboard(app, *two_months())
+    assert not app.image
+    button(app, "ההוצאה על מזון עלתה").click().run()
+    assert not app.exception
+    assert len(app.image) == 2
+    assert f"{LAST:%d/%m/%Y}" in texts(app) and f"{BEFORE:%d/%m/%Y}" in texts(app)
+    button(app, "ההוצאה על מזון עלתה").click().run()
+    assert not app.image
+
+
+def test_no_insights_is_said_clearly(app):
+    dashboard(app, make())
+    assert "עדיין אין תובנות" in texts(app)
+
+
+def test_names_with_symbols_are_shown_as_they_are(app):
+    receipts = [make(f"app-{n}", store="*סופר*", day=LAST, total=t, items=[item(t, name="$חלב$")])
+                for n, t in enumerate([100, 100, 900])]
+    dashboard(app, *receipts)
+    button(app, "קנייה של").click().run()
+    assert not app.exception
+    assert r"\*סופר\*" in texts(app)
+
+
+def test_monthly_totals_by_category():
+    from receipts.ui.dashboard import monthly_totals
+
+    refund = make("r", day=LAST, items=[item(-2000), item(None)])
+    undated = make("u").model_copy(update={"date": None})
+    months, totals = monthly_totals([*two_months(), refund, undated])
+    assert months == [BEFORE.replace(day=1), LAST.replace(day=1)]
+    assert totals == {
+        (months[0], "מזון"): 10000, (months[1], "מזון"): 10000, (months[1], "ניקיון"): 1000}
+
+
+def test_chart_covers_empty_months_and_at_most_a_year():
+    from receipts.ui.dashboard import monthly_totals
+
+    receipts = [make("a", day=date(2026, 9, 1)), make("b", day=date(2026, 11, 30))]
+    assert monthly_totals(receipts)[0] == [date(2026, 9, 1), date(2026, 10, 1), date(2026, 11, 1)]
+    receipts.append(make("old", day=date(2006, 1, 1)))
+    months, totals = monthly_totals(receipts)
+    assert (len(months), months[0], months[-1]) == (12, date(2025, 12, 1), date(2026, 11, 1))
+    assert sum(totals.values()) == 2840
