@@ -18,6 +18,7 @@ from receipts.models import Receipt
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 REDACTED_DIR = Path("data/redacted")
 MAX_SIDE = 3072
+JPEG_QUALITY = 85
 MAX_OUTPUT_TOKENS = 16_384  # bounds the cost of a runaway answer
 TIMEOUT_MS = 120_000
 ATTEMPTS = 2
@@ -146,7 +147,7 @@ def encode_for_service(img: Image.Image) -> bytes:
     clean = Image.new("RGB", img.size)
     clean.paste(img)
     buffer = io.BytesIO()
-    clean.save(buffer, "JPEG", quality=95)
+    clean.save(buffer, "JPEG", quality=JPEG_QUALITY)
     return buffer.getvalue()
 
 

@@ -4,6 +4,7 @@ import io
 import math
 import re
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -12,6 +13,7 @@ from uuid import uuid4
 import streamlit as st
 from PIL import Image
 from starlette.formparsers import MultiPartParser
+from streamlit.runtime.scriptrunner import RerunException, StopException
 
 from receipts.checks import check
 from receipts.extractors.base import ExtractionError
@@ -40,6 +42,9 @@ from receipts.ui.values import plain, show_money
 APP_IMAGES_DIR = REDACTED_DIR / "app"  # a subfolder, so extract --all skips it
 CANVAS_WIDTH = 700
 SCROLL_HINT = "אם רואים רק חלק מהקבלה, יש לגלול בתוך התמונה."
+SAVING = "שומר את התמונה המושחרת..."
+SENDING = "שולח ל-Gemini ומחכה לתשובה..."
+CHECKING = "בודק את הקבלה..."
 TEST_RECEIPT = re.compile(r"t\d+", re.IGNORECASE)
 
 
@@ -193,17 +198,42 @@ def _review_and_send(upload: Upload) -> None:
         key=f"send-{upload.id}-{upload.attempt}",
     )
     if clicked and confirmed:
-        with st.spinner("שולח וקורא את הקבלה..."):
-            _send(upload)
+        stages = Stages(st.status(SAVING))
+        _send(upload, stages.show)
+        stages.finish()
         st.rerun()
     if upload.error:
         st.error(upload.error)
 
 
-def _send(upload: Upload) -> None:
+class Stages:
+    """Shows the current stage without letting Streamlit stop the run in the middle.
+
+    Any Streamlit call may stop the run, for example after a second click. During
+    sending that would lose a paid answer, so the interruption waits for finish().
+    """
+
+    def __init__(self, status):
+        self._status = status
+        self._interruption: RerunException | StopException | None = None
+
+    def show(self, label: str) -> None:
+        for _ in range(2):  # an interrupted update was not shown
+            try:
+                self._status.update(label=label)
+                return
+            except (RerunException, StopException) as interruption:
+                self._interruption = interruption
+
+    def finish(self) -> None:
+        if self._interruption is not None:
+            raise self._interruption
+
+
+def _send(upload: Upload, show_stage: Callable[[str], None]) -> None:
     """Save the redacted image, send it once and store the result.
 
-    Nothing here calls Streamlit: that could stop the run between sending and saving.
+    Nothing here calls Streamlit directly, see Stages.
     """
     upload.attempt += 1
     upload.error = None
@@ -211,7 +241,9 @@ def _send(upload: Upload) -> None:
     try:
         extractor = VlmExtractor(create_client())
         redact(upload.image, upload.boxes, path)
+        show_stage(SENDING)
         receipt = extractor.extract(path).receipt
+        show_stage(CHECKING)
         store = Store()
         flags = check(receipt, store.all(), date.today())
         store.save(receipt, flags)

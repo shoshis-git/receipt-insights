@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from PIL import Image
+from streamlit.runtime.scriptrunner import RerunData, RerunException, StopException
 from streamlit.testing.v1 import AppTest
 
 from conftest import ANSWER
@@ -272,6 +273,64 @@ def test_clean_result_is_shown_with_a_link_to_edit_it(app):
     button(app, "עריכת הקבלה").click().run()
     assert app.radio(key="page").value == "קבלות לבדיקה"
     assert field(app, "חנות").value == ANSWER["store"]
+
+
+class FakeStatus:
+    """Records the stages. Streamlit may stop the run at any update."""
+
+    def __init__(self, error=None):
+        self.stages = []
+        self.error = error
+
+    def __call__(self, label):
+        self.stages.append(label)
+        return self
+
+    def update(self, label):
+        if self.error:
+            raise self.error
+        self.stages.append(label)
+
+
+def test_stages_are_shown_in_order(app, fake_client, monkeypatch):
+    status = FakeStatus()
+    monkeypatch.setattr(upload.st, "status", status)
+    seen = []
+    generate = fake_client.models.generate_content
+    fake_client.models.generate_content = lambda **k: seen.append(len(status.stages)) or generate(**k)
+    add_photo(app)
+    confirm(app)
+    button(app, "שליחה").click().run()
+    assert [stage.split()[0] for stage in status.stages] == ["שומר", "שולח", "בודק"]
+    assert seen == [2]
+
+
+def test_interruption_during_sending_does_not_lose_the_receipt(app, fake_client, monkeypatch):
+    monkeypatch.setattr(upload.st, "status", FakeStatus(StopException()))
+    add_photo(app)
+    confirm(app)
+    button(app, "שליחה").click().run()
+    assert fake_client.calls == 1
+    assert len(Store().approved()) == 1
+    assert len(list(APP_IMAGES.iterdir())) == 1
+
+
+def test_stage_is_shown_despite_a_second_click_that_is_handled_later():
+    second_click = RerunException(RerunData())
+
+    class Status(FakeStatus):
+        def update(self, label):
+            error, self.error = self.error, None
+            if error:
+                raise error
+            super().update(label)
+
+    status = Status(second_click)
+    stages = upload.Stages(status)
+    stages.show("שולח")
+    assert status.stages == ["שולח"]
+    with pytest.raises(RerunException):
+        stages.finish()
 
 
 def test_failure_is_a_clear_message_and_can_be_retried(app, fake_client):

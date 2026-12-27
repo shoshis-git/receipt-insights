@@ -35,7 +35,7 @@
 | 6 | `feat/evaluation` | `feat: score extraction accuracy` |
 | 6, הדוח | `docs/accuracy-report` | `docs: add accuracy report` |
 | 7 | `feat/insights` | `feat: store receipts in sqlite` · `feat: compute spending insights` · `feat: phrase insights with number guard` |
-| 8 | `feat/streamlit-app` | `feat: add upload and redaction screen` · `feat: add review screen` · `feat: add insights dashboard` · `feat: edit and delete saved receipts` |
+| 8 | `feat/streamlit-app` | `feat: add upload and redaction screen` · `feat: add review screen` · `feat: add insights dashboard` · `feat: edit and delete saved receipts` · `perf: speed up saving and sending receipts` |
 | 9 | `feat/demo` | `feat: add demo mode` · `docs: write readme` |
 
 בכל משימה כותבים את הבדיקות והקוד של commit אחד, ורק אז עוברים לבא.
@@ -172,7 +172,7 @@ def test_same_store_date_total_is_duplicate():
 - **מפתח:** `GEMINI_API_KEY` בקובץ `.env`. המפתח לא מודפס ולא נכתב ללוג.
 - **רשת:** `truststore` סומך על האישורים של Windows, כי המחשב מאחורי נטפרי. אימות האישורים תמיד פעיל.
 - **פלט:** JSON מובנה לפי `Receipt`, בלי `id`, שנקבע משם הקובץ. ערך לא קריא הוא `null`, וקבלה בלי פירוט מחזירה `items` ריק. שם פריט לא יכול להיות `null`, ולכן פריט ששמו לא קריא נקרא "לא קריא" ומקבל `qty=null`, כדי שהקבלה תסומן לבדיקה.
-- **תמונה:** נשלח עותק JPEG בלי נתוני צילום, עם צלע ארוכה של עד 3072 פיקסלים.
+- **תמונה:** נשלח עותק JPEG בלי נתוני צילום, עם צלע ארוכה של עד 3072 פיקסלים ובאיכות 85. תוצאות הפיתוח שנשמרו לפני משימה 8 חולצו באיכות 95.
 - **עלות:** מחושבת מהטוקנים שהשירות מדווח, כולל ניסיון שנכשל, לפי המחירים ב-`src/receipts/prices.json`. מודל בלי מחיר נדחה. כל קריאה נרשמת ב-`data/results/costs.jsonl`, וב-5 דולר לא נשלחת קריאה חדשה.
 - **תקלות:** ניסיון חוזר אחד על תקלת רשת, עומס או תשובה לא תקינה, ואז `ExtractionError`. בקשה שהשירות דחה, למשל בגלל מפתח שגוי, לא נשלחת שוב. כישלון בקבלה אחת לא עוצר את האחרות.
 
@@ -369,7 +369,8 @@ def test_generic_item_is_excluded_from_price_insights(receipts_with_all_kinds, n
 - [x] לממש: השליחה לחילוץ נפתחת רק אחרי שהמשתמש מאשר שהפרטים האישיים הושחרו. תיקון ידני נשמר ונבדק מחדש: אם אין סימונים הקבלה מאושרת, ואם נשארו, המשתמש יכול לאשר בכל זאת. לחיצה על תובנה מציגה את הקבלות שלה.
 - [x] להוסיף עריכה של קבלה מאושרת ומחיקת קבלה.
 - [x] לבצע את ה-commits שבטבלה.
-- [ ] לעבור ידנית על המסלול כולו עם 3 קבלות.
+- [x] לעבור ידנית על המסלול כולו עם 3 קבלות.
+- [x] לקצר את השמירה והשליחה: PNG עם `compress_level=1`, JPEG באיכות 85, והצגת השלב הנוכחי.
 
 ## משימה 9: אריזה לתיק העבודות
 

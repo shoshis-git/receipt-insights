@@ -10,7 +10,8 @@ def redact(img: Image.Image, boxes: list[Box], dst: Path) -> None:
     """Save a copy of img with the boxes blacked out and no metadata."""
     clean = black_out(img, boxes)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    clean.save(dst)
+    # Still lossless. A higher level takes seconds on a large photo.
+    clean.save(dst, compress_level=1)
 
 
 def black_out(img: Image.Image, boxes: list[Box]) -> Image.Image:
